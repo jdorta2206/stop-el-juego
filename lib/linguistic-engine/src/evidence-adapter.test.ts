@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildReviewedEvidenceBundle } from "./evidence-adapter";
+import { decideCategoryForLexicalRecord } from "./sense-category";
 import type { LexicalSourceRecord, LexicalAttestationRecord, CategoryAttestationRecord } from "./source-registry";
 
 const source: LexicalSourceRecord = {
@@ -55,8 +56,9 @@ test("adapter builds compact evidence only from linked approved registry records
   assert.equal(result.valid, true);
   assert.equal(result.lexicalEvidence.length, 1);
   assert.equal(result.lexicalEvidence[0].sourceId, lexical.recordId);
-  assert.equal(result.categoryEvidence.length, 1);
-  assert.equal(result.categoryEvidence[0].sourceId, lexical.recordId);
+  assert.equal(result.senseCategoryEvidence.length, 1);
+  assert.equal(result.senseCategoryEvidence[0].sourceId, category.recordId);
+  assert.equal(result.senseCategoryEvidence[0].lexicalRecordId, lexical.recordId);
 });
 
 test("adapter excludes pending lexical and category claims", () => {
@@ -67,7 +69,7 @@ test("adapter excludes pending lexical and category claims", () => {
   );
   assert.equal(result.valid, true);
   assert.deepEqual(result.lexicalEvidence, []);
-  assert.deepEqual(result.categoryEvidence, []);
+  assert.deepEqual(result.senseCategoryEvidence, []);
 });
 
 test("category evidence cannot be attached to a different lexical form", () => {
@@ -78,7 +80,7 @@ test("category evidence cannot be attached to a different lexical form", () => {
   );
   assert.equal(result.valid, false);
   assert.deepEqual(result.lexicalEvidence, []);
-  assert.deepEqual(result.categoryEvidence, []);
+  assert.deepEqual(result.senseCategoryEvidence, []);
   assert.ok(result.errors.includes("category_form_mismatch"));
 });
 
@@ -86,7 +88,7 @@ test("adapter rejects duplicate source identifiers before producing evidence", (
   const result = buildReviewedEvidenceBundle([source, source], [lexical], [category]);
   assert.equal(result.valid, false);
   assert.deepEqual(result.lexicalEvidence, []);
-  assert.deepEqual(result.categoryEvidence, []);
+  assert.deepEqual(result.senseCategoryEvidence, []);
   assert.ok(result.errors.includes("duplicate_source_id"));
 });
 
@@ -97,7 +99,7 @@ test("category claim must reference the exact approved lexical record", () => {
     [{ ...category, lexicalRecordId: "different-lexical-record" }],
   );
   assert.equal(result.valid, false);
-  assert.deepEqual(result.categoryEvidence, []);
+  assert.deepEqual(result.senseCategoryEvidence, []);
   assert.ok(result.errors.includes("lexical_record_required"));
 });
 
@@ -105,7 +107,7 @@ test("adapter rejects duplicate lexical record identifiers", () => {
   const result = buildReviewedEvidenceBundle([source], [lexical, lexical], [category]);
   assert.equal(result.valid, false);
   assert.deepEqual(result.lexicalEvidence, []);
-  assert.deepEqual(result.categoryEvidence, []);
+  assert.deepEqual(result.senseCategoryEvidence, []);
   assert.ok(result.errors.includes("duplicate_lexical_record_id"));
 });
 
@@ -114,7 +116,7 @@ test("adapter rejects duplicate category claims even with different record ids",
   const result = buildReviewedEvidenceBundle([source], [lexical], [category, duplicate]);
   assert.equal(result.valid, false);
   assert.deepEqual(result.lexicalEvidence, []);
-  assert.deepEqual(result.categoryEvidence, []);
+  assert.deepEqual(result.senseCategoryEvidence, []);
   assert.ok(result.errors.includes("duplicate_category_attestation"));
 });
 
@@ -123,7 +125,7 @@ test("adapter rejects an approved source with an unapproved license", () => {
   const result = buildReviewedEvidenceBundle([unapprovedSource], [lexical], [category]);
   assert.equal(result.valid, false);
   assert.deepEqual(result.lexicalEvidence, []);
-  assert.deepEqual(result.categoryEvidence, []);
+  assert.deepEqual(result.senseCategoryEvidence, []);
   assert.ok(result.errors.includes("license_not_approved_for_stop_bundle"));
 });
 
@@ -157,4 +159,30 @@ test("approved regional evidence enters the shared Spanish language pool regardl
     assert.equal(result.status, "valid", `player locale ${playerLocale} must not filter regional evidence`);
   }
   assert.equal(decideLexicalStatus("cheinventado", "es", bundle.lexicalEvidence).status, "unknown");
+});
+
+
+test("same spelling in a second lexical sense cannot inherit the first sense category", () => {
+  const otherSense: LexicalAttestationRecord = {
+    ...lexical,
+    recordId: "lex-carro-other-sense",
+    citationLocator: "entry:carro#other-sense",
+    senseKey: "different-curated-sense",
+    definitionSummary: "A distinct meaning",
+  };
+  const result = buildReviewedEvidenceBundle([source], [lexical, otherSense], [category]);
+  assert.equal(result.valid, true);
+  assert.equal(result.senseCategoryEvidence.length, 1);
+  assert.deepEqual(
+    decideCategoryForLexicalRecord(
+      otherSense.recordId, "carro", "vehicle", result.senseCategoryEvidence,
+    ),
+    { eligible: null, reason: "category_evidence_missing" },
+  );
+  assert.deepEqual(
+    decideCategoryForLexicalRecord(
+      lexical.recordId, "carro", "vehicle", result.senseCategoryEvidence,
+    ),
+    { eligible: true, reason: "category_attested" },
+  );
 });
