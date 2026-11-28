@@ -11,6 +11,7 @@ import { isHappyHourActiveForTimeZone, isHappyHourActiveForTzOffset, HAPPY_HOUR_
 import { isWordValidAsync, HALLOWEEN_CATEGORY_ALIASES } from "./game";
 import { writeLimiter, roomJoinLimiter, halloweenScareLimiter } from "../middlewares/rateLimit";
 import { verifyClaimedIdentity, readPlayerId, isLoggedInId, isAuthConfigured } from "../lib/playerAuth";
+import { hasRoomPlayerNameCollision } from "../lib/roomPlayerIdentity";
 import {
   pickBotIdentity,
   makeBotPlayer,
@@ -103,14 +104,6 @@ function normalizeWord(word: string): string {
  * starts with the round letter. Returns score and the count of valid answers.
  */
 const ALPHABET_ES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").filter(l => !["Q","X"].includes(l));
-
-// 🪪 Shared name-normalization helper. Lower-cased + trimmed so that
-// "Jaime", "jaime " and "JAIME" all collide. Used by /join (and any future
-// endpoint that adds players to a room) so the unique-name guarantee can
-// never drift between code paths.
-function normalizePlayerName(name: unknown): string {
-  return String(name ?? "").trim().toLowerCase();
-}
 
 // Express's `req.params[K]` is typed `string | string[]` because the same
 // route param can repeat. All STOP routes use single segments, so this helper
@@ -1822,15 +1815,11 @@ router.post("/:roomCode/join", roomJoinLimiter, async (req, res) => {
     const playersJson = raw.players_json ?? raw.playersJson;
     const players = parsePlayers(playersJson);
 
-    // Registered accounts are identified by their immutable playerId, not by
-    // their display name. Different accounts may legitimately share a name;
-    // only guests need the per-room display-name uniqueness check.
-    const collision = isGuestIdentity
-      ? players.find(
-          (p: any) => p.playerId !== playerId && normalizePlayerName(p.playerName) === myNorm,
-        )
-      : undefined;
-    if (collision) return { kind: "nameTaken" } as const;
+    // Account identity is the immutable playerId. Only guest display names
+    // are subject to per-room uniqueness; registered users keep their profile name.
+    if (hasRoomPlayerNameCollision(players, playerId, effectivePlayerName, isGuestIdentity)) {
+      return { kind: "nameTaken" } as const;
+    }
 
     const existing = players.find((p: any) => p.playerId === playerId);
     if (existing && joinerAnalyticsContext) {
