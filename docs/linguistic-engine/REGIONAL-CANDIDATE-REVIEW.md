@@ -246,3 +246,38 @@ Se volvieron a consultar las fichas del **Diccionario de americanismos** de ASAL
 - No se cambia `lexicalApproval`, `categoryApproval`, el manifiesto de fuentes ni el runtime. Las seis voces permanecen fuera del diccionario puntuable.
 
 **Resultado de esta pasada:** `cochinera` → `lugar` y `natilla` → `alimento` son los encajes más directos con las categorías actuales; `guache` exige seleccionar acepción; `paisa`, `profesionista` y `zaraza` no deben forzarse en categorías existentes.
+
+
+
+## Revisión del artefacto Hunspell actualizado del commit 6a36095 (2026-11-28)
+
+Se descargó y examinó el artefacto generado por el workflow completado en el commit `6a36095ca9aa148663b277e5b81e27a083f5c734` (21 locales; artefacto `hunspell-spanish-candidates-6a36095`, ID `15280806848`).
+
+### Reconciliación de cifras
+
+- 1.203.534 filas originales y 65.558 formas normalizadas únicas.
+- 10.293 formas aparecen en un solo inventario regional; esto no prueba exclusividad geográfica.
+- 65.468 son candidatas alfabéticas simples; 48 requieren revisión manual por formato, puntuación, espacios o caracteres.
+- El cruce contiene 27.764 coincidencias MCR, 51.524 RLA, 26.555 coincidencias en ambas y 12.721 sin coincidencia en esas fuentes.
+- La regla exploratoria «un solo locale + al menos una definición MCR» devuelve exactamente 94 filas. No son 94 regionalismos validados.
+
+### Hallazgo de calidad semántica
+
+La inspección de las 94 filas confirma que el filtro recupera ruido de varias clases:
+
+- Nombres propios y topónimos: por ejemplo `Allen`, `Ariadna`, `Arizona`, `Armando`, `Orinoco` y `Yale`.
+- Homónimos o sentidos ajenos a la categoría aparente: `paisa) aparece con un sentido monetario; `guache` con un sentido de técnica pictórica; `C` con un sentido relacionado con cocaína.
+- Glosas que requieren revisión independiente antes de ser consideradas fiables: por ejemplo, las asociadas a `novia`, `señora`, `vieja` y `tio`.
+- Candidatos con un posible encaje de juego que debe probarse por acepción: `cochinera` (lugar), `natilla` (alimento), `jagua` (fruto, pero el inventario la registra con inicial mayúscula), `vaquería` (instalación, también con inicial mayúscula) y `zaraza` (tejido, fuera del alcance conservador de objeto).
+
+La lista anterior es una muestra de riesgos observados, no una aprobación ni un rechazo definitivo de todas las formas. En particular, una glosa MCR no debe convertirse directamente en definición de STOP: puede representar otro sentido, contener errores de alineación o no describir el uso regional que interesa.
+
+### Decisión operativa
+
+1. No generar importaciones automáticas a partir de la intersección Hunspell/MCR/RLA.
+2. Mantener la revisión por forma y acepción, con fuente primaria y categoría independiente.
+3. No tratar RLA como corroboración independiente mientras no se establezca su linaje respecto a Hunspell.
+4. Mantener todas las aprobaciones léxicas y de categoría en falso; el artefacto es investigación, no contenido puntuable.
+5. Conservar el resultado en esta rama de trabajo. No se modifica el diccionario de runtime, el validador, la caché ni producción.
+
+**Resultado:** el artefacto actualizado confirma que el proceso técnico es reproducible, pero también que la coincidencia automatizada produce falsos positivos semánticos. La siguiente mejora útil es una cola de revisión por acepción con fuentes primarias y criterios de categoría, no ampliar el lote de palabras aceptadas.
