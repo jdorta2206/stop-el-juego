@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "description": "Explicit coverage map for every category declared in the game's DICTIONARY. Adding a runtime category requires classifying it here and updating CATEGORY-POLICY.md.",
+  "dictionarySource": "artifacts/api-server/src/routes/game.ts",
+  "policySource": "docs/linguistic-engine/CATEGORY-POLICY.md",
+  "languages": {
+    "es": {
+      "covered": ["animal", "color", "fruta", "nombre", "lugar", "objeto", "marca"],
+      "contextual": ["alimento", "excusa"],
+      "deferred": ["futbolista", "equipo", "estadio", "entrenador", "jugada", "serie", "personaje", "plato", "ingrediente", "restaurante", "postre", "bebida", "especia", "artista", "banda", "instrumento", "invento", "enfermedad", "batalla", "imperio", "tratado", "monarca"]
+    },
+    "en": {
+      "covered": [],
+      "contextual": [],
+      "deferred": ["animal", "color", "fruit", "name", "place", "object", "brand"]
+    },
+    "pt": {
+      "covered": [],
+      "contextual": [],
+      "deferred": ["animal", "cor", "fruta", "nome", "lugar", "objeto", "marca"]
+    },
+    "fr": {
+      "covered": [],
+      "contextual": [],
+      "deferred": ["animal", "couleur", "fruit", "lieu", "objet", "marque"]
+    }
+  }
+}
