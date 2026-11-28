@@ -15,7 +15,7 @@
   "startUrl": "https://www.stopjuegodepalabras.com/?source=googleplay-twa",
   "iconUrl": "https://www.stopjuegodepalabras.com/images/icon-512.png",
   "maskableIconUrl": "https://www.stopjuegodepalabras.com/images/icon-512.png",
-  "monochromeIconUrl": "https://www.stopjuegodepalabras.com/images/icon-512.png",
+  "monochromeIconUrl": "https://www.stopjuegodepalabras.com/images/stop-notification-badge.svg",
   "appVersionCode": 17,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
