@@ -49,7 +49,7 @@ const OPEN_CATEGORIES = {};
         self.assertTrue(any("category coverage drift" in error and "fruta" in error for error in errors))
 
     def test_rejects_policy_table_drift(self):
-        policy = self.policy + "| `fruta` |\n"
+        policy = self.policy.replace("| `color` |", "| `color` |\n| `fruta` |")
         errors = validate_category_inventory(self.dictionary, policy, self.inventory)
         self.assertTrue(any("policy table drift" in error for error in errors))
 
