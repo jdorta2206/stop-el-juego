@@ -1822,9 +1822,14 @@ router.post("/:roomCode/join", roomJoinLimiter, async (req, res) => {
     const playersJson = raw.players_json ?? raw.playersJson;
     const players = parsePlayers(playersJson);
 
-    const collision = players.find(
-      (p: any) => p.playerId !== playerId && normalizePlayerName(p.playerName) === myNorm,
-    );
+    // Registered accounts are identified by their immutable playerId, not by
+    // their display name. Different accounts may legitimately share a name;
+    // only guests need the per-room display-name uniqueness check.
+    const collision = isGuestIdentity
+      ? players.find(
+          (p: any) => p.playerId !== playerId && normalizePlayerName(p.playerName) === myNorm,
+        )
+      : undefined;
     if (collision) return { kind: "nameTaken" } as const;
 
     const existing = players.find((p: any) => p.playerId === playerId);
