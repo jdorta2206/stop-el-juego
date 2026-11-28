@@ -113,7 +113,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "pattern": "^[a-z]{2}-[A-Z]{2}$"
+            "pattern": "^[a-z]{2}-(?:[A-Z]{2}|[0-9]{3})$"
           }
         },
         "upstreamUrl": {
