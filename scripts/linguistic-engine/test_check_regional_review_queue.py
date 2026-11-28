@@ -54,6 +54,21 @@ class RegionalReviewQueueTests(unittest.TestCase):
         queue["candidates"][0]["source"]["url"] = "http://example.org/natilla"
         self.assertTrue(any("HTTPS" in error for error in validate_queue(queue)))
 
+    def test_rejects_missing_region_or_part_of_speech(self):
+        queue = copy.deepcopy(self.queue)
+        queue["candidates"][0]["documentedSenses"][0]["region"] = []
+        self.assertTrue(any(".region" in error for error in validate_queue(queue)))
+
+    def test_rejects_missing_category_fit(self):
+        queue = copy.deepcopy(self.queue)
+        del queue["candidates"][0]["documentedSenses"][0]["categoryFit"]
+        self.assertTrue(any("categoryFit" in error for error in validate_queue(queue)))
+
+    def test_rejects_invalid_locale_provenance(self):
+        queue = copy.deepcopy(self.queue)
+        queue["candidates"][0]["inventoryLocale"] = "es"
+        self.assertTrue(any("es-XX" in error for error in validate_queue(queue)))
+
 
 if __name__ == "__main__":
     unittest.main()
