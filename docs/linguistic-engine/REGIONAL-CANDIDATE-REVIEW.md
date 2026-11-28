@@ -213,3 +213,36 @@ Se contrastaron las acepciones ASALE de los ocho candidatos priorizados con las 
 6. Antes de habilitar categorías, cada evidencia debe enlazar la acepción revisada y su categoría exacta; una mera coincidencia de palabra no basta.
 
 **Resultado:** `natilla` y la acepción de lugar de `cochinera` presentan el encaje semántico más claro con categorías existentes. `guache`, `jagua` y `vaquería` son polisémicas y requieren selección explícita de acepción; `paisa`, `profesionista` y `zaraza` dependen de reglas de categoría aún no definidas. No se aprueba ninguna ni se cambia el runtime.
+
+
+
+## Verificación directa de seis entradas en ASALE (2026-11-28)
+
+Se volvieron a consultar las fichas del **Diccionario de americanismos** de ASALE para comprobar las acepciones y sus marcas geográficas. Este contraste corrige cualquier lectura simplificada de la tabla anterior; no concede aprobación léxica ni de categoría.
+
+| Forma | Acepciones/ámbito que la ficha documenta | Encaje provisional en STOP |
+|---|---|---|
+| `guache` | Colombia y Venezuela: persona de modales bruscos o maleducada; Colombia: también coatí. | Solo la acepción «coatí» puede justificar `animal`. La acepción de persona no. |
+| `paisa` | Varios países: persona del mismo lugar; México, Panamá, Puerto Rico, Ecuador y Perú (y uso poco frecuente en Cuba): amigo íntimo; Colombia: natural de Antioquia; Chile y Honduras: otras acepciones. | No convertir el gentilicio ni el sustantivo de persona en `nombre` propio. Cada sentido requiere identidad separada. |
+| `profesionista` | México, Guatemala, Honduras, Nicaragua, Costa Rica, Ecuador y Bolivia: profesional, persona que ejerce su profesión con competencia. | Sustantivo de persona/profesión; no encaja automáticamente en las categorías actuales. |
+| `cochinera` | Venezuela: lugar donde se crían cochinos. | Candidata semántica para `lugar`, siempre ligada a esa acepción. |
+| `natilla` | Colombia: plato navideño de maíz; Perú: dulce de leche, chancaca y harina de arroz; Nicaragua y Costa Rica: nata/crema agria; Uruguay: otro dulce. | Candidata para `alimento`; no para `fruta`. No fusionar las cuatro acepciones. |
+| `zaraza` | México, Honduras, Panamá, Colombia, Venezuela y Ecuador: tela de algodón estampada; Bolivia (Santa Cruz): tela burda; Honduras (El Paraíso): retazo de tela. | No entra en `objeto` con la definición conservadora actual, que excluye materiales y tejidos. |
+
+### Fuentes primarias consultadas
+
+- ASALE, [guache](https://www.asale.org/damer/guache).
+- ASALE, [paisa](https://www.asale.org/damer/paisa).
+- ASALE, [profesionista](https://www.asale.org/damer/profesionista).
+- ASALE, [cochinera](https://www.asale.org/damer/cochinera).
+- ASALE, [natilla](https://www.asale.org/damer/natilla).
+- ASALE, [zaraza](https://temporalweb.asale.org/damer/zaraza).
+
+### Límites de uso y decisión
+
+- ASALE sirve aquí como referencia para localizar acepciones y distribución geográfica; la consulta no autoriza a copiar definiciones al diccionario de STOP.
+- Las fichas indican «Diccionario de americanismos © 2010» y derechos reservados. Antes de reutilizar contenido textual en un bundle comercial debe revisarse permiso/licencia; por ahora se conservan enlaces y resúmenes propios de investigación.
+- La ficha confirma existencia y uso marcado, pero no resuelve por sí sola si una categoría del juego debe admitir gentilicios, profesiones, tejidos o instalaciones.
+- No se cambia `lexicalApproval`, `categoryApproval`, el manifiesto de fuentes ni el runtime. Las seis voces permanecen fuera del diccionario puntuable.
+
+**Resultado de esta pasada:** `cochinera` → `lugar` y `natilla` → `alimento` son los encajes más directos con las categorías actuales; `guache` exige seleccionar acepción; `paisa`, `profesionista` y `zaraza` no deben forzarse en categorías existentes.
