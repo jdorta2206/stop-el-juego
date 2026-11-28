@@ -19,10 +19,14 @@ class CategoryPolicySyncTests(unittest.TestCase):
 };
 const OPEN_CATEGORIES = {};
 """
-        self.policy = """| Categoría |
+        self.policy = """## Definiciones propuestas para las categorías españolas actuales
+
+| Categoría |
 |---|
 | `animal` |
 | `color` |
+
+## Alcance real de esta política frente a las categorías del juego
 """
         self.inventory = {
             "languages": {
