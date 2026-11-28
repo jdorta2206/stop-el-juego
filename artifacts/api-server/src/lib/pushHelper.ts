@@ -173,7 +173,7 @@ export async function sendPushToPlayer(playerId: string, payload: PushPayload): 
           title: payload.title,
           body: payload.body,
           icon: payload.icon || "/images/icon-192.png",
-          badge: payload.badge || "/images/badge-96.png",
+          badge: payload.badge || "/images/stop-notification-badge.svg",
           url: payload.url || "/",
         })
       );
@@ -219,7 +219,7 @@ export async function sendPushToAllSubscribers(
           title: payload.title,
           body: payload.body,
           icon: payload.icon || "/images/icon-192.png",
-          badge: payload.badge || "/images/badge-96.png",
+          badge: payload.badge || "/images/stop-notification-badge.svg",
           url: payload.url || "/",
         })
       );
@@ -261,7 +261,7 @@ export async function sendLocalizedBroadcast(
           title: payload.title,
           body: payload.body,
           icon: payload.icon || "/images/icon-192.png",
-          badge: payload.badge || "/images/badge-96.png",
+          badge: payload.badge || "/images/stop-notification-badge.svg",
           url: payload.url || "/",
         })
       );
@@ -329,7 +329,7 @@ export async function notifyFollowersPlayerOnline(
               JSON.stringify({
                 ...msg,
                 icon: "/images/icon-192.png",
-                badge: "/images/badge-96.png",
+                badge: "/images/stop-notification-badge.svg",
               }),
             );
             sent++;
