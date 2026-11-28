@@ -71,7 +71,7 @@ def policy_table_categories(policy_text: str) -> set[str]:
     if start < 0 or end < 0:
         raise ValueError("Could not locate the bounded Spanish category policy section")
     section = policy_text[start:end]
-    return set(re.findall(r"^\| \x60([^\x60 ]+)\x60 \|", section, re.MULTILINE))
+    return set(re.findall(r"^\| \x60([^\x60]+)\x60[^|]*\|", section, re.MULTILINE))
 
 
 def validate_category_inventory(
