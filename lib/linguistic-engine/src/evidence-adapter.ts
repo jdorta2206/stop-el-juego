@@ -1,7 +1,9 @@
 import {
-  type CategoryEvidence,
   type LexicalEvidence,
 } from "./index";
+import {
+  type SenseBoundCategoryEvidence,
+} from "./sense-category";
 import {
   validateCategoryAttestation,
   validateLexicalAttestation,
@@ -15,14 +17,16 @@ import {
 export interface ReviewedEvidenceBundle {
   valid: boolean;
   lexicalEvidence: LexicalEvidence[];
-  categoryEvidence: CategoryEvidence[];
+  /** Category evidence remains bound to its exact lexical record / sense. */
+  senseCategoryEvidence: SenseBoundCategoryEvidence[];
   errors: string[];
 }
 
 /**
  * The only supported bridge from auditable registry records to compact
- * decision primitives. It preserves the lexicalRecordId -> category claim
- * relationship and never promotes pending/rejected records.
+ * decision primitives. Category claims retain lexicalRecordId throughout;
+ * callers must use decideCategoryForLexicalRecord rather than a spelling-only
+ * category lookup, so homonyms cannot lend categories to one another.
  */
 export function buildReviewedEvidenceBundle(
   sources: readonly LexicalSourceRecord[],
@@ -64,7 +68,7 @@ export function buildReviewedEvidenceBundle(
     });
   }
 
-  const categoryEvidence: CategoryEvidence[] = [];
+  const senseCategoryEvidence: SenseBoundCategoryEvidence[] = [];
   const categoryIds = new Set<string>();
   const categoryClaims = new Set<string>();
   for (const record of categoryRecords) {
@@ -79,10 +83,11 @@ export function buildReviewedEvidenceBundle(
     const lexical = lexicalById.get(record.lexicalRecordId);
     if (!lexical || lexical.reviewStatus !== "approved" ||
         lexical.normalizedForm !== record.normalizedForm) continue;
-    categoryEvidence.push({
+    senseCategoryEvidence.push({
+      lexicalRecordId: lexical.recordId,
       normalizedForm: record.normalizedForm,
-      category: record.categoryId,
-      sourceId: lexical.recordId,
+      categoryId: record.categoryId,
+      sourceId: record.recordId,
       reviewed: true,
     });
   }
@@ -91,7 +96,7 @@ export function buildReviewedEvidenceBundle(
   return {
     valid: uniqueErrors.length === 0,
     lexicalEvidence: uniqueErrors.length === 0 ? lexicalEvidence : [],
-    categoryEvidence: uniqueErrors.length === 0 ? categoryEvidence : [],
+    senseCategoryEvidence: uniqueErrors.length === 0 ? senseCategoryEvidence : [],
     errors: uniqueErrors,
   };
 }
