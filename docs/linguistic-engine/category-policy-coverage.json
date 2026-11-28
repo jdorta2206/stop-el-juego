@@ -5,24 +5,116 @@
   "policySource": "docs/linguistic-engine/CATEGORY-POLICY.md",
   "languages": {
     "es": {
-      "covered": ["animal", "color", "fruta", "nombre", "lugar", "objeto", "marca"],
-      "contextual": ["alimento", "excusa"],
-      "deferred": ["futbolista", "equipo", "estadio", "entrenador", "jugada", "serie", "personaje", "plato", "ingrediente", "restaurante", "postre", "bebida", "especia", "artista", "banda", "instrumento", "invento", "enfermedad", "batalla", "imperio", "tratado", "monarca"]
+      "covered": [
+        "animal",
+        "color",
+        "fruta",
+        "nombre",
+        "lugar",
+        "objeto",
+        "marca"
+      ],
+      "contextual": [
+        "excusa",
+        "alimento"
+      ],
+      "deferred": [
+        "superpoder",
+        "cosa que asusta",
+        "cosa que nunca",
+        "cosa que llevarías",
+        "país",
+        "capital",
+        "río",
+        "montaña",
+        "idioma",
+        "monumento",
+        "mar",
+        "mar/océano",
+        "futbolista",
+        "equipo",
+        "estadio",
+        "entrenador",
+        "país futbolero",
+        "jugada",
+        "actor",
+        "actor/actriz",
+        "película",
+        "serie",
+        "director",
+        "director/a",
+        "personaje",
+        "género",
+        "canción de peli",
+        "plato",
+        "ingrediente",
+        "restaurante",
+        "postre",
+        "bebida",
+        "especia",
+        "cocina del mundo",
+        "artista",
+        "banda",
+        "instrumento",
+        "sello",
+        "sello discográfico",
+        "elemento",
+        "científico",
+        "invento",
+        "planeta",
+        "enfermedad",
+        "órgano",
+        "fórmula",
+        "personaje histórico",
+        "batalla",
+        "imperio",
+        "tratado",
+        "monarca"
+      ]
     },
     "en": {
       "covered": [],
       "contextual": [],
-      "deferred": ["animal", "color", "fruit", "name", "place", "object", "brand"]
+      "deferred": [
+        "animal",
+        "color",
+        "fruit",
+        "name",
+        "place",
+        "object",
+        "brand",
+        "excuse",
+        "food",
+        "superpower",
+        "thing that scares",
+        "thing you'd never",
+        "thing you'd bring"
+      ]
     },
     "pt": {
       "covered": [],
       "contextual": [],
-      "deferred": ["animal", "cor", "fruta", "nome", "lugar", "objeto", "marca"]
+      "deferred": [
+        "animal",
+        "cor",
+        "fruta",
+        "nome",
+        "lugar",
+        "objeto",
+        "marca"
+      ]
     },
     "fr": {
       "covered": [],
       "contextual": [],
-      "deferred": ["animal", "couleur", "fruit", "lieu", "objet", "marque"]
+      "deferred": [
+        "animal",
+        "couleur",
+        "fruit",
+        "lieu",
+        "objet",
+        "marque"
+      ]
     }
   }
 }
