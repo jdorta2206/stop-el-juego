@@ -28,6 +28,20 @@
 | `marca` | Nombre propio de una marca comercial identificable de producto, servicio u organización, con evidencia independiente. | Producto genérico, empresa sin uso como marca, palabra común coincidente o nombre inventado. | Se necesita una fuente de marcas/registro o evidencia corporativa; una lista lingüística no acredita marcas. |
 | `excusa` (modo caos) | Razón, explicación o pretexto que puede justificar una ausencia, retraso o acción, según el enunciado exacto de la ronda. | Palabra relacionada con salud, familia o transporte que no exprese por sí misma una razón pertinente. | La categoría requiere evaluar la frase/acepción en contexto; no basta con que el término figure en una lista de palabras asociadas. |
 
+## Alcance real de esta política frente a las categorías del juego
+
+La inspección de `DICTIONARY` en `artifacts/api-server/src/routes/game.ts` confirma que el juego contiene más categorías que las nueve definidas arriba. En español también existen categorías temáticas como países, capitales, ríos, montañas, deportes, cine, música, ciencia e historia. Inglés, portugués y francés tienen catálogos y conjuntos de categorías distintos.
+
+Por tanto:
+
+- Las definiciones de esta propuesta cubren únicamente las categorías base españolas `animal`, `color`, `fruta`, `alimento`, `nombre`, `lugar`, `objeto`, `marca` y la categoría contextual `excusa`.
+- No se debe inferir que estas definiciones resuelven automáticamente categorías temáticas, eventos especiales, alias de Halloween ni las categorías de los otros idiomas.
+- Antes de activar el motor para una categoría temática, debe existir una definición semántica específica, evidencia apropiada y pruebas para esa categoría y su idioma.
+- Los alias de presentación deben resolverse a un identificador canónico de categoría antes de consultar evidencia; el alias nunca debe ampliar por sí mismo la elegibilidad.
+- El inventario de categorías debe mantenerse sincronizado con el juego mediante una comprobación automatizada, para que una nueva categoría no quede silenciosamente sin política.
+
+Esta limitación evita presentar una política parcial como si cubriera todas las rondas actuales. No cambia la validación del juego.
+
 ## Aplicación a candidatos regionales ya investigados
 
 Esta tabla solo ilustra el mapeo semántico propuesto. **Ninguna voz queda aprobada** por aparecer aquí.
