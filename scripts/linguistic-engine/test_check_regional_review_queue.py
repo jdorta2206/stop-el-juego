@@ -21,7 +21,7 @@ class RegionalReviewQueueTests(unittest.TestCase):
                 "form": "natilla",
                 "inventoryLocale": "es-CR",
                 "inventoryCase": "lowercase",
-                "source": {"url": "https://example.org/natilla"},
+                "source": {"provider": "Example", "title": "Example dictionary", "url": "https://example.org/natilla"},
                 "documentedSenses": [{"summary": "Preparación culinaria", "region": ["Costa Rica"], "partOfSpeech": ["sustantivo"], "categoryFit": "alimento"}],
                 "lexicalApproval": False,
                 "categoryApproval": False,
