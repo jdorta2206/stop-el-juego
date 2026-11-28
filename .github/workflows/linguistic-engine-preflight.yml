@@ -46,6 +46,8 @@ jobs:
         run: python3 -m unittest discover -s scripts/linguistic-engine -p 'test_*.py' -v
       - name: Verify runtime category policy coverage
         run: python3 scripts/linguistic-engine/check_category_policy_sync.py
+      - name: Verify regional review queue remains fail-closed
+        run: python3 scripts/linguistic-engine/check_regional_review_queue.py
       - name: Run linguistic engine tests
         run: pnpm --filter @workspace/linguistic-engine test
       - name: Type-check scripts package
