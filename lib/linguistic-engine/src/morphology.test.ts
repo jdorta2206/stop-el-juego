@@ -152,3 +152,29 @@ test("rejects a surface form and lemma that point to the same lexical record", (
   assert.equal(result.valid, false);
   if (!result.valid) assert.ok(result.errors.includes("surface_form_and_lemma_must_be_distinct_records"));
 });
+
+
+test("rejects pending and rejected morphology attestations", () => {
+  for (const reviewStatus of ["pending", "rejected"] as const) {
+    const result = validateMorphologicalAttestation(
+      { ...morphology, reviewStatus },
+      lexicalRecords,
+      [source],
+    );
+    assert.equal(result.valid, false);
+    if (!result.valid) assert.ok(result.errors.includes("morphology_not_approved"));
+  }
+});
+
+test("rejects contradictory grammatical dimensions", () => {
+  const result = validateMorphologicalAttestation(
+    {
+      ...morphology,
+      grammaticalFeatures: ["pos:verb", "number:singular", "number:plural", "mood:indicative"],
+    },
+    lexicalRecords,
+    [source],
+  );
+  assert.equal(result.valid, false);
+  if (!result.valid) assert.ok(result.errors.includes("conflicting_number_features"));
+});
