@@ -48,17 +48,42 @@ def validate_queue(queue: dict[str, Any]) -> list[str]:
             if normalized in seen:
                 errors.append(f"{prefix}.form duplicates another candidate")
             seen.add(normalized)
+        locale = candidate.get("inventoryLocale")
+        if not isinstance(locale, str) or not __import__("re").fullmatch(r"es-[A-Z]{2}", locale):
+            errors.append(f"{prefix}.inventoryLocale must be an explicit es-XX provenance tag")
+        if candidate.get("inventoryCase") not in ("lowercase", "capitalized-only"):
+            errors.append(f"{prefix}.inventoryCase must be lowercase or capitalized-only")
         for key in ("lexicalApproval", "categoryApproval"):
             if candidate.get(key) is not False:
                 errors.append(f"{prefix}.{key} must remain false")
         source = candidate.get("source")
-        if not isinstance(source, dict) or not isinstance(source.get("url"), str) or not source["url"].startswith("https://"):
-            errors.append(f"{prefix}.source.url must be an HTTPS URL")
+        if not isinstance(source, dict):
+            errors.append(f"{prefix}.source must be an object")
+        else:
+            for field in ("provider", "title"):
+                if not isinstance(source.get(field), str) or not source[field].strip():
+                    errors.append(f"{prefix}.source.{field} must be non-empty")
+            if not isinstance(source.get("url"), str) or not source["url"].startswith("https://"):
+                errors.append(f"{prefix}.source.url must be an HTTPS URL")
         senses = candidate.get("documentedSenses")
         if not isinstance(senses, list) or not senses:
             errors.append(f"{prefix}.documentedSenses must be a non-empty array")
-        elif any(not isinstance(sense, dict) or not isinstance(sense.get("summary"), str) or not sense["summary"].strip() for sense in senses):
-            errors.append(f"{prefix}.documentedSenses entries need a non-empty summary")
+        else:
+            for sense_index, sense in enumerate(senses):
+                sense_prefix = f"{prefix}.documentedSenses[{sense_index}]"
+                if not isinstance(sense, dict):
+                    errors.append(f"{sense_prefix} must be an object")
+                    continue
+                if not isinstance(sense.get("summary"), str) or not sense["summary"].strip():
+                    errors.append(f"{sense_prefix}.summary must be non-empty")
+                for field in ("region", "partOfSpeech"):
+                    value = sense.get(field)
+                    if not isinstance(value, list) or not value or any(not isinstance(item, str) or not item.strip() for item in value):
+                        errors.append(f"{sense_prefix}.{field} must be a non-empty string array")
+                if not isinstance(sense.get("categoryFit"), str) or not sense["categoryFit"].strip():
+                    errors.append(f"{sense_prefix}.categoryFit must explain provisional category fit")
+                if "requiresSenseBinding" in sense and not isinstance(sense["requiresSenseBinding"], bool):
+                    errors.append(f"{sense_prefix}.requiresSenseBinding must be boolean")
         if not isinstance(candidate.get("licenseStatus"), str) or not candidate["licenseStatus"].strip():
             errors.append(f"{prefix}.licenseStatus must explain the licensing state")
         if not isinstance(candidate.get("nextAction"), str) or not candidate["nextAction"].strip():
