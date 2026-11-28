@@ -4,8 +4,8 @@
   "description": "Human review queue for regional Spanish candidates. This file is not a lexical dataset and grants no runtime or scoring approval.",
   "inventoryArtifact": {
     "name": "hunspell-spanish-candidates-79195b0",
-    "artifactId": 15283910828,
-    "commit": "444d2b627a73378a9579c23d013602dc17ae2194",
+    "artifactId": 15284190124,
+    "commit": "dc14b56fb2a129b30ab6d6925ca82c2880a9c643",
     "localesProcessed": 21
   },
   "rules": {
