@@ -1749,7 +1749,9 @@ router.post("/:roomCode/join", roomJoinLimiter, async (req, res) => {
 
   // Authenticated accounts keep their canonical profile identity. Guests may
   // still choose a room display name because they have no persistent profile.
-  const isGuestIdentity = !canonicalProfile;
+  // Identity type comes from the authenticated playerId, not from whether
+  // a profile row happens to exist yet (newly registered accounts may be mid-sync).
+  const isGuestIdentity = !isLoggedInId(playerId);
   const effectiveLoginMethod = isGuestIdentity
     ? "guest"
     : playerId.startsWith("google_") ? "google"
