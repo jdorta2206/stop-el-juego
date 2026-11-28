@@ -19,12 +19,12 @@ def _matching_brace_end(source: str, opening: int) -> int:
         if quote is not None:
             if escaped:
                 escaped = False
-            elif char == "\\\\":
+            elif char == "\\":
                 escaped = True
             elif char == quote:
                 quote = None
             continue
-        if char in ("\\\"", "'", "`"):
+        if char in ('"', "'"):
             quote = char
         elif char == "{":
             depth += 1
@@ -41,7 +41,7 @@ def extract_dictionary_categories(source: str) -> dict[str, set[str]]:
     if start < 0 or end < 0:
         raise ValueError("Could not locate DICTIONARY and OPEN_CATEGORIES in game.ts")
     block = source[start:end]
-    locales = list(re.finditer(r"^  ([a-z]{2}):\\s*\\{", block, re.MULTILINE))
+    locales = list(re.finditer(r"^  ([a-z]{2}):\s*\{", block, re.MULTILINE))
     if not locales:
         raise ValueError("No language dictionaries found")
     result: dict[str, set[str]] = {}
@@ -52,7 +52,7 @@ def extract_dictionary_categories(source: str) -> dict[str, set[str]]:
         categories = set(
             (match.group(1) or match.group(2))
             for match in re.finditer(
-                r'^    (?:"([^"]+)"|([A-Za-z_$][\\w$]*)):\\s*\\[',
+                r'^    (?:"([^"]+)"|([A-Za-z_$][\w$]*)):\s*\[',
                 chunk,
                 re.MULTILINE,
             )
@@ -71,7 +71,7 @@ def policy_table_categories(policy_text: str) -> set[str]:
     if start < 0 or end < 0:
         raise ValueError("Could not locate the bounded Spanish category policy section")
     section = policy_text[start:end]
-    return set(re.findall(r"^\\| `([^ `]+)` \\|", section, re.MULTILINE))
+    return set(re.findall(r"^\| \x60([^\x60 ]+)\x60 \|", section, re.MULTILINE))
 
 
 def validate_category_inventory(
