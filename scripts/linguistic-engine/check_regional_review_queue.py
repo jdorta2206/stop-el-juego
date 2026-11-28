@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -49,7 +50,7 @@ def validate_queue(queue: dict[str, Any]) -> list[str]:
                 errors.append(f"{prefix}.form duplicates another candidate")
             seen.add(normalized)
         locale = candidate.get("inventoryLocale")
-        if not isinstance(locale, str) or not __import__("re").fullmatch(r"es-[A-Z]{2}", locale):
+        if not isinstance(locale, str) or not re.fullmatch(r"es-[A-Z]{2}", locale):
             errors.append(f"{prefix}.inventoryLocale must be an explicit es-XX provenance tag")
         if candidate.get("inventoryCase") not in ("lowercase", "capitalized-only"):
             errors.append(f"{prefix}.inventoryCase must be lowercase or capitalized-only")
