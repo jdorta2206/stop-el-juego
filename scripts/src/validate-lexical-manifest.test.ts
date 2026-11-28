@@ -176,7 +176,7 @@ test("rejects unknown manifest fields", async () => {
   await assert.rejects(validateManifest(manifestPath, root), /unknown field unexpectedFlag/);
 });
 
-test("rejects locales whose language does not match the source language", async () => {
+test("accepts the Spanish Latin America macro-locale es-419", async () => {\n  const { root, manifestPath, manifest } = await fixture();\n  manifest.sources[0].locales = ["es-419"];\n  await writeFile(manifestPath, JSON.stringify(manifest));\n  assert.deepEqual(await validateManifest(manifestPath, root), { sourceCount: 1, bundleVersion });\n});\n\ntest("rejects locales whose language does not match the source language", async () => {
   const { root, manifestPath, manifest } = await fixture();
   manifest.sources[0].locales = ["fr-FR"];
   await writeFile(manifestPath, JSON.stringify(manifest));
