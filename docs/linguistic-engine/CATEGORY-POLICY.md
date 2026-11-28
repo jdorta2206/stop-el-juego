@@ -21,6 +21,7 @@
 | `animal` | Nombre común de un animal, especie o grupo zoológico; incluye nombres regionales documentados. | Persona, gentilicio, insulto, marca o nombre propio sin evidencia de que sea nombre común de animal. | Un mismo lema puede tener un sentido animal y otro humano; solo puntúa el sentido animal. |
 | `color` | Nombre de un color o matiz cromático reconocido en el idioma, incluidos nombres regionales de color. | Material, piedra, alimento u objeto cuyo color sea incidental; adjetivo que no denote color. | No convertir automáticamente todo nombre de pigmento/material en color sin verificar el uso cromático. |
 | `fruta` | Nombre común de un fruto comestible usado como alimento, según la acepción documentada. | Árbol/planta por sí solos, herramienta, marca o acepción regional no alimentaria. | Distinguir fruto y planta cuando una forma tenga ambos sentidos. |
+| `alimento` | Comida, ingrediente o producto comestible, incluidos platos y preparaciones culinarias documentados. | Utensilio, planta no comestible, lugar, marca o sustancia no destinada a alimentación. | Categoría existente en el validador español; no confundir con `fruta`, que es más específica. Mantener sentidos regionales separados. |
 | `nombre` | Nombre propio de persona usado como nombre de pila o nombre personal, con evidencia apropiada. | Sustantivo común de persona, profesión, gentilicio, adjetivo o apodo no establecido como nombre propio. | Los nombres propios necesitan una fuente/registro adecuado; un diccionario general de palabras no basta. Acordar aparte el tratamiento de hipocorísticos y variantes de escritura. |
 | `lugar` | Topónimo o nombre común de un espacio/localización identificable: ciudad, país, región, barrio, accidente geográfico o instalación/lugar funcional. | Persona, gentilicio, evento, empresa o edificio/marca cuando la acepción no designa un lugar. | Los nombres de instalaciones como un ordeñadero pueden encajar; documentar la acepción exacta. Los nombres propios geográficos requieren evidencia de topónimo. |
 | `objeto` | Sustantivo común que designa una entidad física identificable, normalmente tangible y manipulable o utilizable; puede incluir herramientas, utensilios, prendas, muebles y artefactos. | Sustancia/material abstracto, tejido como material, proceso, cualidad, profesión, lugar o ser vivo. | Propuesta conservadora: materiales y tejidos no cuentan salvo que la categoría se amplíe expresamente a «cosas/materiales». |
@@ -38,7 +39,7 @@ Esta tabla solo ilustra el mapeo semántico propuesto. **Ninguna voz queda aprob
 | `zaraza` | Tela de algodón estampada | Ninguna con la definición conservadora actual de `objeto`; revisar si el producto amplía el alcance a materiales. | Objeto tangible por inferencia. |
 | `profesionista` | Persona que ejerce una profesión | Ninguna categoría actual de forma automática. | `nombre` propio ni `objeto`. |
 | `cochinera` | Corral o instalación para criar cerdos | `lugar` | `animal`. |
-| `natilla` | Preparación/dulce comestible, según acepción regional | Ninguna categoría española actual específica de alimento/fruta; no forzarla en `fruta`. | `fruta`. |
+| `natilla` | Preparación/dulce comestible, según acepción regional | `alimento` | `fruta`; conservar cada acepción culinaria regional por separado. |
 | `jagua` | Fruto comestible, si esa acepción concreta queda acreditada | `fruta` | `fruta` cuando significa el árbol. |
 | `vaquería` | Instalación/ordeñadero, si esa acepción concreta queda acreditada | `lugar` | `lugar` cuando significa oficio o baile. |
 
@@ -64,6 +65,7 @@ Una fuente puede probar existencia léxica y no categoría. Una fuente de catego
 - Un gentilicio o sustantivo de persona no se convierte en nombre propio por estar en la categoría `nombre`.
 - Una instalación o espacio funcional puede ser `lugar`; un oficio o baile con el mismo lema no lo es.
 - Un fruto no implica que el nombre del árbol sea una `fruta`.
+- Un plato o preparación culinaria puede encajar en `alimento` sin ser `fruta`.
 - Materiales/tejidos no entran en `objeto` mientras la definición siga siendo conservadora.
 - Una marca necesita evidencia de marca; una palabra común coincidente no basta.
 - Una respuesta inventada en una categoría abierta queda `unknown` o `invalid`, nunca válida por tener tres caracteres.
@@ -75,6 +77,11 @@ Una fuente puede probar existencia léxica y no categoría. Una fuente de catego
 2. Confirmar si `nombre` admite solo nombres de pila o también apellidos, hipocorísticos y nombres personales históricos.
 3. Confirmar el alcance de `lugar`: instalaciones, edificios, establecimientos y espacios naturales.
 4. Definir qué evidencia independiente se aceptará para nombres propios y marcas.
-5. Añadir, si se desea, una categoría general `alimento`; no reutilizar `fruta` para cualquier comida.
+5. `alimento` ya existe en el validador español actual; queda pendiente confirmar y documentar su alcance semántico exacto.
 
 Hasta que se resuelvan estas decisiones y se añadan fixtures de prueba, esta política es documentación de diseño. No cambia validación, puntuación, diccionario, caché ni producción.
+
+
+## Comprobación de correspondencia con el validador actual (2026-11-28)
+
+La inspección de `artifacts/api-server/src/routes/game.ts` en `master` confirma que `alimento` es una categoría española existente con un conjunto finito de respuestas. La política anterior no la incluía en su tabla, aunque el código ya la utiliza. Se incorpora aquí para evitar que la propuesta de motor lingüístico omita una categoría real del juego. Esta documentación no cambia las listas ni el comportamiento del validador.
