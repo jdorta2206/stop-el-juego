@@ -102,7 +102,8 @@ test("rejects a category record that is pending review", () => {
 test("rejects category evidence attached to a different lexical record", () => {
   const other = lexical("lex-other", { citationLocator: "entry:other", form: "camion", normalizedForm: "camion", senseKey: "truck" });
   const otherCategory = category("cat-other", "lex-other", { normalizedForm: "camion" });
-  const plan = buildDictionaryImportPlan([candidate], [source], [lexical(), other], [otherCategory]);
+  const mismatchedCandidate = { lexicalRecordId: "lex-carro", categoryRecordId: "cat-other" };
+  const plan = buildDictionaryImportPlan([mismatchedCandidate], [source], [lexical(), other], [otherCategory]);
   assert.equal(plan.entries.length, 0);
   assert.ok(plan.rejected[0].reasons.includes("category_does_not_reference_selected_lexical_record"));
 });
