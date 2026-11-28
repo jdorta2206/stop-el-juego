@@ -105,7 +105,7 @@ function validateSourceShape(value: unknown, index: number): Source {
   catch { fail(`${value.id}: invalid referenceUrl`); }
   if (!["es", "en", "pt", "fr"].includes(String(value.language))) fail(`${value.id}: unsupported language`);
   if (!Array.isArray(value.locales) || value.locales.length === 0 ||
-      !value.locales.every((v) => typeof v === "string" && /^[a-z]{2}-[A-Z]{2}$/.test(v))) {
+      !value.locales.every((v) => typeof v === "string" && /^[a-z]{2}-(?:[A-Z]{2}|[0-9]{3})$/.test(v))) {
     fail(`${value.id}: invalid locales`);
   }
   if (new Set(value.locales).size !== value.locales.length) fail(`${value.id}: duplicate locale`);
