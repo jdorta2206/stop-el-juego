@@ -1,9 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
-  <title>STOP</title>
-  <g fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="48" cy="48" r="42"/>
-    <circle cx="48" cy="48" r="29"/>
-    <path d="M48 6v13M48 77v13M6 48h13M77 48h13M18.3 18.3l9.2 9.2M68.5 68.5l9.2 9.2M77.7 18.3l-9.2 9.2M27.5 68.5l-9.2 9.2"/>
-  </g>
-  <text x="48" y="55" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="21" font-weight="900" text-anchor="middle" letter-spacing="-1">STOP</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>STOP — icono monocromo para notificaciones</title>
+  <defs>
+    <path id="wheel" d="M 256,62 A 194,194 0 1,1 255.9,62"/>
+  </defs>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#fff" stroke-width="24"/>
+  <circle cx="256" cy="256" r="157" fill="none" stroke="#fff" stroke-width="13"/>
+  <text fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="800" letter-spacing="3">
+    <textPath href="#wheel" startOffset="1%">A B C D E F G H I J K L M N O P Q R S T U V W X Y Z</textPath>
+  </text>
+  <text x="256" y="286" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="112" font-weight="900" text-anchor="middle" letter-spacing="-7">STOP</text>
 </svg>
