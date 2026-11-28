@@ -44,6 +44,8 @@ jobs:
         run: pnpm --filter @workspace/scripts linguistics:test
       - name: Run Hunspell extractor tests
         run: python3 -m unittest discover -s scripts/linguistic-engine -p 'test_*.py' -v
+      - name: Verify runtime category policy coverage
+        run: python3 scripts/linguistic-engine/check_category_policy_sync.py
       - name: Run linguistic engine tests
         run: pnpm --filter @workspace/linguistic-engine test
       - name: Type-check scripts package
