@@ -123,6 +123,9 @@ export function validateMorphologicalAttestation(
   if (!["pending", "approved", "rejected"].includes(record.reviewStatus)) {
     errors.push("morphology_review_status_invalid");
   }
+  if (record.reviewStatus !== "approved") {
+    errors.push("morphology_not_approved");
+  }
   if (record.reviewStatus === "approved" &&
       (!nonBlank(record.reviewedBy) || !nonBlank(record.reviewedAt) ||
        !validUtcTimestamp(record.reviewedAt))) {
