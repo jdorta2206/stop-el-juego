@@ -26,8 +26,8 @@ function reportPushActivationEvent(eventName: string, metadata: Record<string, s
   try {
     void fetch(`${API_BASE}/api/analytics/event`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders() },
-      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      credentials: "omit",
       keepalive: true,
       body: JSON.stringify({ eventName, metadata }),
     }).catch(() => {});
