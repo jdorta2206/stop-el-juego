@@ -1771,8 +1771,7 @@ router.post("/:roomCode/join", roomJoinLimiter, async (req, res) => {
     : (typeof picture === "string" ? picture.slice(0, 1000) : null);
 
   const joinerAnalyticsContext = await getAnalyticsRequestContext(req, res).catch(() => null);
-  const myNorm = normalizePlayerName(effectivePlayerName);
-  if (myNorm.length === 0) {
+  if (!String(effectivePlayerName ?? "").trim()) {
     res.status(400).json({ error: "Name cannot be empty" });
     return;
   }
