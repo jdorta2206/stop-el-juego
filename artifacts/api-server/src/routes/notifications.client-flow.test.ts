@@ -80,3 +80,17 @@ describe("push subscription initialization safeguards", () => {
     expect(notificationsPageSource).toContain("getActivationError()");
   });
 });
+
+
+describe("push activation telemetry", () => {
+  it("reports only bounded outcome categories and never blocks the permission flow", () => {
+    expect(hookSource).toContain("function reportPushActivationEvent");
+    expect(hookSource).toContain('"push_activation_permission_result"');
+    expect(hookSource).toContain('"push_activation_subscribed"');
+    expect(hookSource).toContain('"push_activation_failed"');
+    expect(hookSource).toContain("keepalive: true");
+    expect(hookSource).toContain(".catch(() => {})");
+    expect(hookSource).not.toContain("subscription.endpoint");
+    expect(hookSource).not.toContain("applicationServerKey");
+  });
+});
