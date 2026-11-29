@@ -26,7 +26,7 @@ Full-stack STOP game (Tutti Frutti / Scattergories) web app built with React + V
 - **Daily Challenge 0pts bug fixed (race with stale state)**: in `SoloGame.tsx`, the auto-submit `useEffect` read `totalScore` from a closure that was still stale because `setTotalScore(finalPlayerScore)` (called in the round-results effect) hadn't propagated yet — both effects ran in the SAME render cycle when `gameState` flipped to `RESULTS`. Result: the daily ranking always saved the score *before* the last round (typically 0 for single-round dailies). Fix: submit INLINE inside the round-results effect's `if (round >= maxRounds)` block, using the freshly computed `finalPlayerScore` and `aiTotalScore + as_` directly. Same fix also corrects the regular leaderboard, which was silently losing the last round's points. The auto-submit `useEffect` is kept as a safety net (its `submittedRef` guard prevents double submission).
 - **Animal dictionary holes patched**: validator was rejecting super-common animals (gato, león, rata, mosca, calamar, gusano, lagarto, escarabajo, libélula, dragón, dinosaurio, chimpancé, mejillón…) because they were missing from the Spanish dictionary in `artifacts/api-server/src/routes/game.ts`. Added them to all 4 language lists (es/en/pt/fr) so word validation no longer scores 0pts on obvious correct answers.
 - **Solo score actually saves**: `submitToLeaderboard()` used to fire only inside `nextRound()` (the "Jugar de nuevo" button). Players who closed the page or went home from the RESULTS screen lost their score entirely. Fix: `submittedRef` effect auto-submits the moment RESULTS first shows the final round. Doubling-via-rewarded-video now sends a SECOND request with `bonus: true`; the server adds the points + XP but skips `gamesPlayed`/`wins`/streak so a single game can't double-count. New `bonus` field added to `SubmitScoreRequest` in openapi.yaml + `lib/api-zod` + `lib/api-client-react`.
-- **Unique player names per room (concurrency-safe)**: `POST /rooms/:code/join` runs inside `db.transaction()` + `SELECT … FOR UPDATE`; case-insensitive trim collision returns HTTP **409 `name_taken`** (documented in `lib/api-spec/openapi.yaml`). Shared `normalizePlayerName()` helper used everywhere a player is added.
+- **Guest display names per room (concurrency-safe)**: `POST /rooms/:code/join` runs inside `db.transaction()` + `SELECT … FOR UPDATE`; case-insensitive, trimmed duplicate names return HTTP **409 `name_taken`** for guests. Registered accounts are identified by their authenticated `playerId` and may share display names.
 - **Host migration on /leave**: when the host leaves the lobby the next player (arrival order) is promoted to host instead of nuking the room. Same row-locking transaction guards against /join vs /leave races. Only when no players remain is the room row deleted and ephemeral state freed. Mid-game leaves (`status !== "waiting"`) are no-ops so scores can't desync.
 - **Client toast** (`Room.tsx`): `prevHostIdRef` effect detects the snapshot host change and shows `t.multiplayer.hostMigrated` to the inheriting player — no SSE side-channel needed (would have clobbered the room cache via `onmessage`).
 - **Type hygiene**: rebuilt stale `lib/db` and `lib/api-client-react` dist; `lib/api-zod/src/index.ts` now re-exports zod schemas only (callers derive types via `z.infer`); `paramStr()` helper narrows `req.params[K]` to plain `string`; `PlayerScore` type widened with `globalRank` / `bestScore`. Stripe sync upgraded to `poolConfig: { connectionString }`.
@@ -118,12 +118,12 @@ The server-side validator in `artifacts/api-server/src/routes/game.ts` uses a co
 - `pnpm --filter @workspace/api-spec run codegen` — regenerates hooks/schemas from openapi.yaml
 - `pnpm --filter @workspace/db run push` — pushes schema changes to database
 
-## Unique Player Names per Room (May 2026)
+## Multiplayer Room Display Names (May 2026)
 
-- `/rooms/:code/join` ahora rechaza nombres duplicados con HTTP 409 `{ error: "name_taken" }`. Comparación normalizada (trim + lowercase) → "Jaime", "jaime", "jaime " colisionan.
-- Bug pre-existente arreglado: el optimistic-concurrency loop comparaba `updatedAt` (Postgres microsegundos) contra `Date` JS (ms) → la cláusula `eq` jamás casaba y todo join terminaba en 503. Reemplazado por `db.transaction()` + `SELECT … FOR UPDATE`, que serializa joins concurrentes y elimina la pifia de precisión.
-- Frontend (`Multiplayer.tsx` `describeJoinError`) detecta 409 y muestra `t.multiplayer.nameTaken` en es/en/pt/fr.
-- Verificado: 5 joins paralelos del mismo "Pedro" → exactamente 1 entra, 4 reciben 409. Re-join del mismo `playerId` con su mismo nombre sigue siendo idempotente (200).
+- `/rooms/:code/join` identifies registered accounts by authenticated `playerId`; registered players may share a display name.
+- Guests must choose a non-empty name not already used in that room. Comparison is normalized (trim + lowercase), and a collision returns HTTP 409 `{ error: "name_taken" }`.
+- Joins remain serialized with `db.transaction()` + `SELECT … FOR UPDATE`; reconnecting with the same `playerId` remains idempotent.
+- Frontend (`Multiplayer.tsx` `describeJoinError`) detects 409 and shows `t.multiplayer.nameTaken` in es/en/pt/fr.
 
 # Hardening for 100k Concurrent Players (May 2026)
 

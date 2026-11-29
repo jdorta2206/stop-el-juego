@@ -146,7 +146,7 @@ export const PLAYER_TOKEN_BRIDGE_KEY = "stop_session_token";
  * OAuth-account id prefixes. Logged-in users get an id like `google_123`,
  * `fb_…`, etc. Guests use a random `crypto.randomUUID()` with none of these.
  */
-const OAUTH_ID_PREFIXES = ["google_", "fb_", "ig_", "apple_", "tt_"];
+const OAUTH_ID_PREFIXES = ["google_", "fb_", "ig_", "instagram_", "apple_", "tt_", "tiktok_"];
 
 /** True when this playerId belongs to a logged-in OAuth account (not a guest). */
 export function isLoggedInId(playerId: string | null | undefined): boolean {

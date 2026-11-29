@@ -4,7 +4,7 @@ import { AVATAR_COLORS, getApiUrl } from "@/lib/utils";
 const SESSION_TOKEN_KEY = "stop_session_token";
 const CANONICAL_API_ORIGIN = "https://www.stopjuegodepalabras.com";
 const STORAGE_KEY = "stop_player_v2";
-const OAUTH_ID_PREFIXES = ["google_", "fb_", "ig_", "apple_", "tt_"];
+const OAUTH_ID_PREFIXES = ["google_", "fb_", "ig_", "instagram_", "apple_", "tt_", "tiktok_"];
 const PLAYER_EVENT = "stop:player-changed";
 
 function hasPendingOAuthError(): boolean {
