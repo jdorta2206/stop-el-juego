@@ -34,6 +34,7 @@ import { useToast } from "@/hooks/use-toast";
 import { pickRandomPersonality, getAIComment, type AIPersonality } from "@/data/aiPersonalities";
 import { useFTUE } from "@/hooks/useFTUE";
 import { FirstVictoryCelebration } from "@/components/FirstVictoryCelebration";
+import { InGameHelpGuide, type HelpStep } from "@/components/InGameHelpGuide";
 import { useAchievements } from "@/hooks/useAchievements";
 import { AchievementToast } from "@/components/AchievementToast";
 import { useCollection } from "@/hooks/useCollection";
@@ -208,6 +209,45 @@ export default function SoloGame() {
   // Snapshot the tutorial flag at game start so a mid-game state change
   // (after recording the game) doesn't change the rules of the round.
   const [tutorialActive, setTutorialActive] = useState(isTutorial);
+  const [showInGameHelp, setShowInGameHelp] = useState(false);
+  const [tutorialHelpStep, setTutorialHelpStep] = useState(0);
+  useEffect(() => {
+    if (gameState !== "PLAYING" || !isTutorial) return;
+    try {
+      if (localStorage.getItem("stop_ftue_game_help_seen") !== "1") {
+        localStorage.setItem("stop_ftue_game_help_seen", "1");
+        setTutorialHelpStep(0);
+        setShowInGameHelp(true);
+      }
+    } catch {}
+  }, [gameState, isTutorial]);
+  const showRewardHelp = isPremium || !REWARDED_ADS_DISABLED;
+  const inGameHelpSteps: HelpStep[] = [
+    {
+      title: lang === "en" ? "Write your answers" : lang === "pt" ? "Escreve as tuas respostas" : lang === "fr" ? "Écris tes réponses" : "Escribe tus respuestas",
+      body: lang === "en" ? "Fill each category with a word that starts with the letter shown above." : lang === "pt" ? "Preenche cada categoria com uma palavra que comece pela letra indicada." : lang === "fr" ? "Complète chaque catégorie avec un mot qui commence par la lettre affichée." : "Completa cada categoría con una palabra que empiece por la letra que aparece arriba.",
+      target: "answers",
+    },
+    ...(showRewardHelp ? [{
+      title: lang === "en" ? "Need more time?" : lang === "pt" ? "Precisas de mais tempo?" : lang === "fr" ? "Besoin de plus de temps ?" : "¿Necesitas más tiempo?",
+      body: lang === "en" ? "Use +30s to get extra time. Depending on your account, this may require watching a rewarded ad." : lang === "pt" ? "Usa +30s para ganhar tempo. Dependendo da tua conta, pode ser necessário ver um anúncio recompensado." : lang === "fr" ? "Utilise +30s pour gagner du temps. Selon ton compte, une publicité récompensée peut être nécessaire." : "Pulsa +30s para ganar tiempo. Según tu cuenta, puede que tengas que ver un anuncio recompensado.",
+      target: "time" as const,
+    }, {
+      title: lang === "en" ? "A little help" : lang === "pt" ? "Uma pequena ajuda" : lang === "fr" ? "Un petit coup de pouce" : "Una pequeña ayuda",
+      body: lang === "en" ? "Hint can suggest a word for an empty category. Leave at least one category blank first." : lang === "pt" ? "A pista pode sugerir uma palavra para uma categoria vazia. Deixa pelo menos uma categoria em branco." : lang === "fr" ? "L'indice peut proposer un mot pour une catégorie vide. Laisse d'abord au moins une catégorie vide." : "La pista puede sugerirte una palabra para una categoría vacía. Deja al menos una categoría sin rellenar.",
+      target: "hint" as const,
+    }] : []),
+    {
+      title: lang === "en" ? "Press STOP when you're done" : lang === "pt" ? "Carrega em STOP quando terminares" : lang === "fr" ? "Appuie sur STOP quand tu as fini" : "Pulsa STOP cuando termines",
+      body: lang === "en" ? "You can end the round before the timer reaches zero. Check your answers before stopping." : lang === "pt" ? "Podes terminar a ronda antes de o tempo acabar. Revê as respostas antes de parar." : lang === "fr" ? "Tu peux terminer la manche avant la fin du temps. Vérifie tes réponses avant d'arrêter." : "Puedes terminar la ronda antes de que llegue a cero. Revisa tus respuestas antes de parar.",
+      target: "stop",
+    },
+  ];
+  const closeInGameHelp = () => setShowInGameHelp(false);
+  const advanceInGameHelp = () => {
+    if (tutorialHelpStep >= inGameHelpSteps.length - 1) closeInGameHelp();
+    else setTutorialHelpStep((step) => step + 1);
+  };
   const dailyLetter = urlParams.get("letter") || "";
   const dailyCategories = urlParams.get("cats")?.split(",").filter(Boolean) || [];
 
@@ -2165,6 +2205,11 @@ export default function SoloGame() {
                 );
               })()}
 
+              <div className="mb-3 flex justify-end">
+                <button type="button" onClick={() => { setTutorialHelpStep(0); setShowInGameHelp(true); }} className="rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-400/20">
+                  {lang === "en" ? "How to play?" : lang === "pt" ? "Como jogar?" : lang === "fr" ? "Comment jouer ?" : "¿Cómo se juega?"}
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-2 mb-3">
                 {!rewardedUsed && isPremium && (
                   <button
@@ -2262,7 +2307,7 @@ export default function SoloGame() {
                   return (
                     <div
                       key={category}
-                      className="relative bg-card p-3 rounded-xl border transition-all"
+                      className={"relative bg-card p-3 rounded-xl border transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "answers" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                       style={{
                         borderColor: isBluffed ? "#a855f7" : isHidden ? "rgba(59,130,246,0.5)" : isSabotaged ? "#ef4444" : canSabotage ? "#ef444466" : "rgba(255,255,255,0.05)",
                         background: isBluffed ? "rgba(168,85,247,0.08)" : isHidden ? "rgba(59,130,246,0.06)" : undefined,
@@ -2381,7 +2426,7 @@ export default function SoloGame() {
                   <Button
                     variant="destructive"
                     size="xl"
-                    className="w-full py-6 rounded-full text-3xl shadow-2xl shadow-red-900/50 border-4 border-white/20"
+                    className={"w-full py-6 rounded-full text-3xl shadow-2xl shadow-red-900/50 border-4 border-white/20 " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "stop" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                     onClick={handleStop}
                   >
                     {t.game.stop}
