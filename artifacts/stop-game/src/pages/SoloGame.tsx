@@ -262,24 +262,24 @@ export default function SoloGame() {
     let cancelled = false;
     let releaseGuideLock: (() => void) | null = null;
     const showGuide = () => {
-      if (cancelled) return;
+      if (cancelled) return false;
       let alreadySeen = false;
       try {
         alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1";
       } catch {
         // Storage can be unavailable; the guide can still be shown this session.
       }
-      if (alreadySeen) return;
+      if (alreadySeen) return false;
       setTutorialHelpStep(0);
       setActiveHelpSteps(inGameHelpSteps);
       setShowInGameHelp(true);
+      return true;
     };
 
     if (typeof navigator !== "undefined" && navigator.locks?.request) {
       void navigator.locks.request("stop-ftue-game-help", { ifAvailable: true }, async (lock) => {
         if (!lock || cancelled) return;
-        showGuide();
-        if (cancelled) return;
+        if (!showGuide() || cancelled) return;
         await new Promise<void>((resolve) => { releaseGuideLock = resolve; });
       }).catch(() => {
         // Fall back for browsers where the lock service is unavailable.
