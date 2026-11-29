@@ -107,3 +107,15 @@ describe("STOP Control daily game-start version coverage", () => {
     expect(query).toContain("created_at >= NOW() - INTERVAL '14 days'");
   });
 });
+
+
+describe("STOP Control push activation visibility", () => {
+  it("counts client-reported activation outcomes separately from trusted delivery clicks", () => {
+    expect(adminRouteSource).toContain("activation_events_7d");
+    expect(adminRouteSource).toContain("permission_granted_7d");
+    expect(adminRouteSource).toContain("subscriptions_created_7d");
+    expect(adminRouteSource).toContain("activation_failures_7d");
+    expect(adminRouteSource).toContain("trusted = FALSE");
+    expect(adminRouteSource).toContain("telemetría comunicada por el cliente");
+  });
+});
