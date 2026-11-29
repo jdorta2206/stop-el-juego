@@ -91,7 +91,7 @@ export async function reportHalloweenEvent(
   // OAuth accounts by the server. Do not send guest events that are guaranteed
   // to receive HTTP 403, or count those expected rejections as failed reports.
   // Keep this prefix list aligned with isLoggedInId() in api-server/playerAuth.
-  const isRegisteredAccount = ["google_", "fb_", "ig_", "apple_", "tt_"]
+  const isRegisteredAccount = ["google_", "fb_", "ig_", "instagram_", "apple_", "tt_", "tiktok_"]
     .some((prefix) => playerId.startsWith(prefix));
   if (!isRegisteredAccount) return null;
   const diagnostic = { type, eventKey: eventKey.slice(0, 160) };
