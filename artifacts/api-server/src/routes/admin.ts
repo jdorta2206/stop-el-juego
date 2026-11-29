@@ -405,6 +405,15 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
         AND created_at >= NOW() - INTERVAL '7 days'
         AND event_name IN ('ad_impression','rewarded_ad_requested','rewarded_ad_completed','rewarded_ad_failed')
     `)).rows[0] as Record<string, unknown> | undefined; })();
+    const pushMetricsPromise = (async () => { return (await executePanelQuery(sql`
+      SELECT
+        (SELECT COUNT(*)::int FROM push_subscriptions) AS subscriptions_total,
+        (SELECT COUNT(*)::int FROM push_subscriptions WHERE enabled = TRUE) AS subscriptions_enabled,
+        (SELECT COUNT(*)::int FROM push_subscriptions WHERE enabled = TRUE AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)) AS subscriptions_deliverable,
+        (SELECT COUNT(DISTINCT player_id)::int FROM push_subscriptions WHERE enabled = TRUE AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)) AS players_deliverable,
+        (SELECT COUNT(*)::int FROM analytics_events WHERE event_name = 'push_notification_click' AND created_at >= NOW() - INTERVAL '24 hours') AS clicks_24h,
+        (SELECT COUNT(*)::int FROM analytics_events WHERE event_name = 'push_notification_click' AND created_at >= NOW() - INTERVAL '7 days') AS clicks_7d
+    `)).rows[0] as Record<string, unknown> | undefined; })();
     const topPromise = (async () => { return (
       await executePanelQuery(sql`
         SELECT player_name, total_score, games_played, is_premium
@@ -523,7 +532,8 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
       loginMethods,
       platformMethods,
       platformTotals,
-      adViewers
+      adViewers,
+      pushMetrics
     ] = await Promise.all([
       todayRowsPromise,
       guestTodayPromise,
@@ -550,7 +560,8 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
       loginMethodsPromise,
       platformMethodsPromise,
       platformTotalsPromise,
-      adViewersPromise
+      adViewersPromise,
+      pushMetricsPromise
     ]);
 
 
@@ -914,6 +925,17 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
   <tbody>${adViewerRows || '<tr><td colspan="5">Sin eventos de publicidad.</td></tr>'}</tbody></table>
 
   <a class="btn" href="/test/analytics">📡 Abrir análisis detallado</a>\n  <a class="btn" href="/test/health">🛡️ Salud operativa</a>
+
+  <h2>🔔 Estado de notificaciones push</h2>
+  <div class="cards">
+    <div class="card"><div class="label">Suscripciones guardadas</div><div class="val">${num(pushMetrics?.subscriptions_total)}</div></div>
+    <div class="card"><div class="label">Suscripciones activadas</div><div class="val">${num(pushMetrics?.subscriptions_enabled)}</div></div>
+    <div class="card accent"><div class="label">Dispositivos elegibles para envío</div><div class="val">${num(pushMetrics?.subscriptions_deliverable)}</div></div>
+    <div class="card"><div class="label">Jugadores con dispositivo elegible</div><div class="val">${num(pushMetrics?.players_deliverable)}</div></div>
+    <div class="card"><div class="label">Clics comunicados · 24 h</div><div class="val">${num(pushMetrics?.clicks_24h)}</div></div>
+    <div class="card"><div class="label">Clics comunicados · 7 días</div><div class="val">${num(pushMetrics?.clicks_7d)}</div></div>
+  </div>
+  <p class="sub">“Elegible” significa que existe una suscripción guardada, activada y sin pausa; no confirma que Android o el navegador muestre el aviso. Los clics son telemetría comunicada por el navegador. La aceptación del proveedor de push se consulta en los registros de Railway y tampoco equivale a recepción confirmada.</p>
 
   <h2>Notificaciones</h2>
   <form method="post" action="/test/notify-mundial" onsubmit="return confirm('¿Enviar la notificación del Pack Mundial a TODOS los jugadores suscritos?');">
