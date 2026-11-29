@@ -393,6 +393,11 @@ export default function Home() {
           setShowFTUEWelcome(false);
           ftue.dismissWelcome();
         }}
+        onSkip={() => {
+          setShowFTUEWelcome(false);
+          ftue.dismissWelcome();
+          ftue.finishFTUE();
+        }}
       />
 
       {showPremiumModal && (
