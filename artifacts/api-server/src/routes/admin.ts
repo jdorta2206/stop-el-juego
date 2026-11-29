@@ -410,7 +410,8 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
         (SELECT COUNT(*)::int FROM push_subscriptions) AS subscriptions_total,
         (SELECT COUNT(*)::int FROM push_subscriptions WHERE enabled = TRUE) AS subscriptions_enabled,
         (SELECT COUNT(*)::int FROM push_subscriptions WHERE enabled = TRUE AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)) AS subscriptions_deliverable,
-        (SELECT COUNT(DISTINCT player_id)::int FROM push_subscriptions WHERE enabled = TRUE AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)) AS players_deliverable,
+        (SELECT COUNT(DISTINCT player_id)::int FROM push_subscriptions WHERE player_id <> 'anonymous' AND enabled = TRUE AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)) AS players_deliverable,
+        (SELECT COUNT(*)::int FROM push_subscriptions WHERE player_id = 'anonymous' AND enabled = TRUE AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)) AS guest_devices_deliverable,
         (SELECT COUNT(*)::int FROM analytics_events WHERE event_name = 'push_notification_click' AND created_at >= NOW() - INTERVAL '24 hours') AS clicks_24h,
         (SELECT COUNT(*)::int FROM analytics_events WHERE event_name = 'push_notification_click' AND created_at >= NOW() - INTERVAL '7 days') AS clicks_7d
     `)).rows[0] as Record<string, unknown> | undefined; })();
@@ -931,7 +932,8 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
     <div class="card"><div class="label">Suscripciones guardadas</div><div class="val">${num(pushMetrics?.subscriptions_total)}</div></div>
     <div class="card"><div class="label">Suscripciones activadas</div><div class="val">${num(pushMetrics?.subscriptions_enabled)}</div></div>
     <div class="card accent"><div class="label">Dispositivos elegibles para envío</div><div class="val">${num(pushMetrics?.subscriptions_deliverable)}</div></div>
-    <div class="card"><div class="label">Jugadores con dispositivo elegible</div><div class="val">${num(pushMetrics?.players_deliverable)}</div></div>
+    <div class="card"><div class="label">Cuentas con dispositivo elegible</div><div class="val">${num(pushMetrics?.players_deliverable)}</div></div>
+    <div class="card"><div class="label">Dispositivos invitados elegibles</div><div class="val">${num(pushMetrics?.guest_devices_deliverable)}</div></div>
     <div class="card"><div class="label">Clics comunicados · 24 h</div><div class="val">${num(pushMetrics?.clicks_24h)}</div></div>
     <div class="card"><div class="label">Clics comunicados · 7 días</div><div class="val">${num(pushMetrics?.clicks_7d)}</div></div>
   </div>
