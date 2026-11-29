@@ -406,54 +406,40 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
         AND event_name IN ('ad_impression','rewarded_ad_requested','rewarded_ad_completed','rewarded_ad_failed')
     `)).rows[0] as Record<string, unknown> | undefined; })();
     const pushMetricsPromise = (async () => { return (await executePanelQuery(sql`
-      WITH subscription_metrics AS (
-        SELECT
-          COUNT(*)::int AS subscriptions_total,
-          COUNT(*) FILTER (WHERE enabled = TRUE)::int AS subscriptions_enabled,
-          COUNT(*) FILTER (
-            WHERE enabled = TRUE
-              AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)
-              AND (origin IS NULL OR origin NOT LIKE '%replit.app%')
-          )::int AS subscriptions_deliverable,
-          COUNT(DISTINCT player_id) FILTER (
-            WHERE player_id LIKE 'google\\_%' ESCAPE '\\'
-               OR player_id LIKE 'fb\\_%' ESCAPE '\\'
-               OR player_id LIKE 'ig\\_%' ESCAPE '\\'
-               OR player_id LIKE 'apple\\_%' ESCAPE '\\'
-               OR player_id LIKE 'tt\\_%' ESCAPE '\\'
-          ) FILTER (WHERE enabled = TRUE) AS players_enabled
-        FROM push_subscriptions
-      ),
-      eligible_subscriptions AS (
-        SELECT player_id
-        FROM push_subscriptions
-        WHERE enabled = TRUE
-          AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)
-          AND (origin IS NULL OR origin NOT LIKE '%replit.app%')
-      )
       SELECT
-        sm.subscriptions_total,
-        sm.subscriptions_enabled,
-        sm.subscriptions_deliverable,
-        (SELECT COUNT(DISTINCT player_id)::int FROM eligible_subscriptions
-          WHERE player_id LIKE 'google\\_%' ESCAPE '\\'
-             OR player_id LIKE 'fb\\_%' ESCAPE '\\'
-             OR player_id LIKE 'ig\\_%' ESCAPE '\\'
-             OR player_id LIKE 'apple\\_%' ESCAPE '\\'
-             OR player_id LIKE 'tt\\_%' ESCAPE '\\'
-        ) AS players_deliverable,
-        (SELECT COUNT(*)::int FROM eligible_subscriptions
-          WHERE player_id IS NULL OR NOT (
-            player_id LIKE 'google\\_%' ESCAPE '\\'
-            OR player_id LIKE 'fb\\_%' ESCAPE '\\'
-            OR player_id LIKE 'ig\\_%' ESCAPE '\\'
-            OR player_id LIKE 'apple\\_%' ESCAPE '\\'
-            OR player_id LIKE 'tt\\_%' ESCAPE '\\'
-          )
-        ) AS guest_devices_deliverable,
+        COUNT(*)::int AS subscriptions_total,
+        COUNT(*) FILTER (WHERE enabled = TRUE)::int AS subscriptions_enabled,
+        COUNT(*) FILTER (
+          WHERE enabled = TRUE
+            AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)
+            AND (origin IS NULL OR origin NOT LIKE '%replit.app%')
+        )::int AS subscriptions_deliverable,
+        COUNT(DISTINCT player_id) FILTER (
+          WHERE enabled = TRUE
+            AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)
+            AND (origin IS NULL OR origin NOT LIKE '%replit.app%')
+            AND (
+              left(player_id, 7) = 'google_'
+              OR left(player_id, 3) IN ('fb_', 'ig_', 'tt_')
+              OR left(player_id, 6) = 'apple_'
+            )
+        )::int AS players_deliverable,
+        COUNT(*) FILTER (
+          WHERE enabled = TRUE
+            AND COALESCE(muted_until, 0) <= (EXTRACT(EPOCH FROM NOW()) * 1000)
+            AND (origin IS NULL OR origin NOT LIKE '%replit.app%')
+            AND (
+              player_id IS NULL
+              OR NOT (
+                left(player_id, 7) = 'google_'
+                OR left(player_id, 3) IN ('fb_', 'ig_', 'tt_')
+                OR left(player_id, 6) = 'apple_'
+              )
+            )
+        )::int AS guest_devices_deliverable,
         (SELECT COUNT(*)::int FROM analytics_events WHERE trusted = TRUE AND event_name = 'push_notification_click' AND created_at >= NOW() - INTERVAL '24 hours') AS clicks_24h,
         (SELECT COUNT(*)::int FROM analytics_events WHERE trusted = TRUE AND event_name = 'push_notification_click' AND created_at >= NOW() - INTERVAL '7 days') AS clicks_7d
-      FROM subscription_metrics sm
+      FROM push_subscriptions
     `)).rows[0] as Record<string, unknown> | undefined; })();
     const topPromise = (async () => { return (
       await executePanelQuery(sql`
