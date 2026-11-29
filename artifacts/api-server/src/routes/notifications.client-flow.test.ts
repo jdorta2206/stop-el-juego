@@ -94,8 +94,10 @@ describe("push activation telemetry", () => {
       hookSource.indexOf("function reportPushActivationEvent"),
       hookSource.indexOf("async function getServerVapidPublicKey"),
     );
-    expect(telemetryHelper).not.toContain("endpoint");
-    expect(telemetryHelper).not.toContain("applicationServerKey");
+    expect(telemetryHelper).toContain('body: JSON.stringify({ eventName, metadata })');
+    expect(telemetryHelper).toContain('credentials: "omit"');
+    expect(telemetryHelper).not.toContain("authHeaders()");
+    expect(telemetryHelper).not.toContain("subscription");
     expect(telemetryHelper).not.toContain("playerId");
   });
 });
