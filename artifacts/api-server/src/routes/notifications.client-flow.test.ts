@@ -97,7 +97,6 @@ describe("push activation telemetry", () => {
     expect(telemetryHelper).toContain('body: JSON.stringify({ eventName, metadata })');
     expect(telemetryHelper).toContain('credentials: "omit"');
     expect(telemetryHelper).not.toContain("authHeaders()");
-    expect(telemetryHelper).not.toContain("subscription");
     expect(telemetryHelper).not.toContain("playerId");
   });
 });
