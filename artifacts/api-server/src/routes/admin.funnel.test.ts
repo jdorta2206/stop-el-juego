@@ -43,11 +43,11 @@ describe("STOP Control analytics funnel event ordering", () => {
 });
 
 describe("STOP Control panel query performance", () => {
-  it("runs the 26 independent queries in parallel with bounded concurrency and timeouts", () => {
+  it("runs the 27 independent queries in parallel with bounded concurrency and timeouts", () => {
     expect(adminRouteSource).toContain("const PANEL_QUERY_CONCURRENCY = 5");
     expect(adminRouteSource).toContain("SET LOCAL statement_timeout = '5000ms'");
     expect(adminRouteSource).toContain("await Promise.all");
-    expect(adminRouteSource.match(/const \w+Promise = \(async \(\) =>/g)?.length).toBe(26);
+    expect(adminRouteSource.match(/const \w+Promise = \(async \(\) =>/g)?.length).toBe(27);
   });
 
   it("uses a 60-second stale-while-revalidate cache and avoids costly metadata LIKE scans", () => {
@@ -105,5 +105,17 @@ describe("STOP Control daily game-start version coverage", () => {
     expect(query).toContain("metadata_json::jsonb->>'source' = 'client_game_start'");
     expect(query).toContain("app_version IS NOT NULL AND app_version <> ''");
     expect(query).toContain("created_at >= NOW() - INTERVAL '14 days'");
+  });
+});
+
+
+describe("STOP Control push activation visibility", () => {
+  it("counts client-reported activation outcomes separately from trusted delivery clicks", () => {
+    expect(adminRouteSource).toContain("activation_events_7d");
+    expect(adminRouteSource).toContain("permission_granted_7d");
+    expect(adminRouteSource).toContain("subscriptions_created_7d");
+    expect(adminRouteSource).toContain("activation_failures_7d");
+    expect(adminRouteSource).toContain("trusted = FALSE");
+    expect(adminRouteSource).toContain("telemetría comunicada por el cliente");
   });
 });

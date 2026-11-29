@@ -20,6 +20,22 @@ function withTimeout<T>(promise: Promise<T>, milliseconds: number, message: stri
   });
 }
 
+function reportPushActivationEvent(eventName: string, metadata: Record<string, string> = {}): void {
+  // Best-effort telemetry only: never block permission or subscription flow.
+  // The event contains a category, never a push endpoint, VAPID key or token.
+  try {
+    void fetch(`${API_BASE}/api/analytics/event`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "omit",
+      keepalive: true,
+      body: JSON.stringify({ eventName, metadata }),
+    }).catch(() => {});
+  } catch {
+    // Telemetry must never affect notification activation.
+  }
+}
+
 async function getServerVapidPublicKey(): Promise<string | null> {
   try {
     const response = await withTimeout(fetch(`${API_BASE}/api/notifications/vapid-public-key`, {
@@ -258,11 +274,13 @@ export function usePushNotifications(playerId: string | undefined, language: str
 
   const subscribe = useCallback((): Promise<boolean> => {
     if (pendingPermissionRequest) {
+      reportPushActivationEvent("push_activation_failed", { code: "permission-request-pending" });
       setActivationError("permission-request-pending");
       activationErrorRef.current = "permission-request-pending";
       return Promise.resolve(false);
     }
     if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+      reportPushActivationEvent("push_activation_failed", { code: "service-worker-unavailable" });
       setActivationError("service-worker-unavailable");
       activationErrorRef.current = "service-worker-unavailable";
       return Promise.resolve(false);
@@ -307,15 +325,19 @@ export function usePushNotifications(playerId: string | undefined, language: str
 
           if (currentPlayerIdRef.current !== playerId) return false;
           setPermission(perm as NotifPermission);
+          reportPushActivationEvent("push_activation_permission_result", { result: perm });
           if (perm !== "granted") {
             throw new PushActivationFailure("permission-not-granted", "Notification permission was not granted");
           }
 
-          return await registerSubscription();
+          const registered = await registerSubscription();
+          if (registered) reportPushActivationEvent("push_activation_subscribed");
+          return registered;
         } catch (e) {
           const code: PushActivationError = e instanceof PushActivationFailure ? e.code : "unknown";
           setActivationError(code);
           activationErrorRef.current = code;
+          reportPushActivationEvent("push_activation_failed", { code });
           // Log only the safe failure category; never log endpoints, keys or player identifiers.
           console.warn("[push] activation failed", code);
           return false;
