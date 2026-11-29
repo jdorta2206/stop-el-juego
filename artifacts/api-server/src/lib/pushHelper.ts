@@ -116,6 +116,24 @@ type PushRow = typeof pushSubscriptionsTable.$inferSelect;
 function pushDiagnosticId(value: string): string {
   return createHash("sha256").update(value).digest("hex").slice(0, 12);
 }
+
+// Durable, privacy-preserving delivery audit. Audit writes are deliberately
+// fire-and-forget: a telemetry failure must never delay or prevent a push.
+type PushAuditOutcome = "attempted" | "provider_accepted" | "failed" | "skipped_throttled" | "skipped_no_vapid" | "skipped_no_subscription";
+function recordPushAudit(playerId: string, endpoint: string | null, kind: string, outcome: PushAuditOutcome, statusCode?: number) {
+  void db.execute(sql`
+    INSERT INTO push_delivery_events (player_hash, endpoint_hash, category, outcome, status_code)
+    VALUES (
+      ${createHash("sha256").update(playerId || "anonymous").digest("hex")},
+      ${endpoint ? createHash("sha256").update(endpoint).digest("hex") : null},
+      ${kind.slice(0, 64)},
+      ${outcome},
+      ${Number.isInteger(statusCode) ? statusCode : null}
+    )
+  `).catch(() => {
+    console.warn("[push-audit] event write failed");
+  });
+}
 function dedupeByPlayer(rows: PushRow[]): PushRow[] {
   const anon: PushRow[] = [];
   const byPlayer = new Map<string, PushRow>();
@@ -135,8 +153,10 @@ function dedupeByPlayer(rows: PushRow[]): PushRow[] {
 }
 
 export async function sendPushToPlayer(playerId: string, payload: PushPayload): Promise<number> {
-  if (!VAPID_PUBLIC || !VAPID_PRIVATE) return 0;
+  const kind = notificationKind(payload);
+  if (!VAPID_PUBLIC || !VAPID_PRIVATE) { recordPushAudit(playerId, null, kind, "skipped_no_vapid"); return 0; }
   if (!allowNotification(playerId, payload)) {
+    recordPushAudit(playerId, null, kind, "skipped_throttled");
     console.log(`[push] throttled player=${pushDiagnosticId(playerId)} kind=${notificationKind(payload)} title=${payload.title}`);
     return 0;
   }
@@ -163,9 +183,11 @@ export async function sendPushToPlayer(playerId: string, payload: PushPayload): 
   // the player. dedupeByPlayer() is only for broadcasts, where one notification
   // per player is intentional; push_subscriptions.endpoint is already unique.
   const picked = rows;
+  if (picked.length === 0) recordPushAudit(playerId, null, kind, "skipped_no_subscription");
 
   let sent = 0;
   await Promise.allSettled(picked.map(async (row) => {
+    recordPushAudit(playerId, row.endpoint, kind, "attempted");
     try {
       await webpush.sendNotification(
         { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } },
@@ -178,8 +200,10 @@ export async function sendPushToPlayer(playerId: string, payload: PushPayload): 
         })
       );
       sent++;
+      recordPushAudit(playerId, row.endpoint, kind, "provider_accepted");
       console.info(`[push] delivery-accepted player=${pushDiagnosticId(playerId)} endpoint=${pushDiagnosticId(row.endpoint)} status=accepted`);
     } catch (e: any) {
+      recordPushAudit(playerId, row.endpoint, kind, "failed", Number(e?.statusCode));
       console.error(`[push] delivery-failed player=${pushDiagnosticId(playerId)} endpoint=${pushDiagnosticId(row.endpoint)} status=${e?.statusCode ?? "unknown"}`);
       if (isStalePushEndpointStatus(e.statusCode)) {
         await cleanStaleEndpoint(row);

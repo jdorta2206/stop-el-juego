@@ -445,6 +445,19 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
         (SELECT COUNT(*)::int FROM analytics_events WHERE trusted = FALSE AND event_name = 'push_activation_failed' AND created_at >= NOW() - INTERVAL '7 days') AS activation_failures_7d
       FROM push_subscriptions
     `)).rows[0] as Record<string, unknown> | undefined; })();
+    const pushDeliveryAuditPromise = (async () => { return (await executePanelQuery(sql`
+      SELECT
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours' AND outcome = 'attempted')::int AS attempted_24h,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours' AND outcome = 'provider_accepted')::int AS accepted_24h,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours' AND outcome = 'failed')::int AS failed_24h,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours' AND outcome LIKE 'skipped_%')::int AS skipped_24h,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days' AND outcome = 'attempted')::int AS attempted_7d,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days' AND outcome = 'provider_accepted')::int AS accepted_7d,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days' AND outcome = 'failed')::int AS failed_7d,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days' AND outcome LIKE 'skipped_%')::int AS skipped_7d,
+        COUNT(*) FILTER (WHERE created_at >= NOW() - INTERVAL '7 days' AND category LIKE 'promo-happy-hour%')::int AS happy_hour_events_7d
+      FROM push_delivery_events
+    `)).rows[0] as Record<string, unknown> | undefined; })();
     const topPromise = (async () => { return (
       await executePanelQuery(sql`
         SELECT player_name, total_score, games_played, is_premium
@@ -564,7 +577,8 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
       platformMethods,
       platformTotals,
       adViewers,
-      pushMetrics
+      pushMetrics,
+      pushDeliveryAudit
     ] = await Promise.all([
       todayRowsPromise,
       guestTodayPromise,
@@ -592,7 +606,8 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
       platformMethodsPromise,
       platformTotalsPromise,
       adViewersPromise,
-      pushMetricsPromise
+      pushMetricsPromise,
+      pushDeliveryAuditPromise
     ]);
 
 
@@ -967,6 +982,19 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
     <div class="card"><div class="label">Clics comunicados · 24 h</div><div class="val">${num(pushMetrics?.clicks_24h)}</div></div>
     <div class="card"><div class="label">Clics comunicados · 7 días</div><div class="val">${num(pushMetrics?.clicks_7d)}</div></div>
   </div>
+  <h3>Resultado real de los envíos al proveedor · últimas 24 h y 7 días</h3>
+  <div class="cards">
+    <div class="card"><div class="label">Intentos · 24 h</div><div class="val">${num(pushDeliveryAudit?.attempted_24h)}</div></div>
+    <div class="card"><div class="label">Aceptados por proveedor · 24 h</div><div class="val">${num(pushDeliveryAudit?.accepted_24h)}</div></div>
+    <div class="card"><div class="label">Fallidos · 24 h</div><div class="val">${num(pushDeliveryAudit?.failed_24h)}</div></div>
+    <div class="card"><div class="label">Omitidos · 24 h</div><div class="val">${num(pushDeliveryAudit?.skipped_24h)}</div></div>
+    <div class="card"><div class="label">Intentos · 7 días</div><div class="val">${num(pushDeliveryAudit?.attempted_7d)}</div></div>
+    <div class="card"><div class="label">Aceptados · 7 días</div><div class="val">${num(pushDeliveryAudit?.accepted_7d)}</div></div>
+    <div class="card"><div class="label">Fallidos · 7 días</div><div class="val">${num(pushDeliveryAudit?.failed_7d)}</div></div>
+    <div class="card"><div class="label">Eventos Hora feliz · 7 días</div><div class="val">${num(pushDeliveryAudit?.happy_hour_events_7d)}</div></div>
+  </div>
+  <p class="sub">“Aceptado” confirma respuesta satisfactoria del proveedor Web Push, no que Android haya mostrado la notificación. Los eventos omitidos incluyen falta de configuración, suscripción inexistente o límite antirrepetición. No se guardan endpoints ni IDs de jugador en claro.</p>
+
   <h3>Activación comunicada por los dispositivos · últimos 7 días</h3>
   <div class="cards">
     <div class="card"><div class="label">Resultados de activación</div><div class="val">${num(pushMetrics?.activation_events_7d)}</div></div>
