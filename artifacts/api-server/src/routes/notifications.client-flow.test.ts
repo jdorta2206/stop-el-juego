@@ -12,6 +12,8 @@ const soloGameSource = readClientSource("pages/SoloGame.tsx");
 const celebrationSource = readClientSource("components/FirstVictoryCelebration.tsx");
 const hookSource = readClientSource("hooks/usePushNotifications.ts");
 const notificationsPageSource = readClientSource("pages/Notifications.tsx");
+const pushHelperSource = readFileSync(resolve(currentDir, "../lib/pushHelper.ts"), "utf8");
+const notificationsRouteSource = readFileSync(resolve(currentDir, "notifications.ts"), "utf8");
 
 describe("first-victory push subscription recovery", () => {
   it("keeps the repair CTA available when permission is already granted", () => {
@@ -98,5 +100,17 @@ describe("push activation telemetry", () => {
     expect(telemetryHelper).toContain('credentials: "omit"');
     expect(telemetryHelper).not.toContain("authHeaders()");
     expect(telemetryHelper).not.toContain("playerId");
+  });
+});
+
+
+describe("push delivery log privacy", () => {
+  it("hashes player identifiers in direct, friend-online and invite failure logs", () => {
+    expect(pushHelperSource).toContain("player=${pushDiagnosticId(playerId)}");
+    expect(pushHelperSource).toContain("follower=${pushDiagnosticId(follower.followerId)}");
+    expect(pushHelperSource).not.toContain("player=${playerId}");
+    expect(pushHelperSource).not.toContain("follower=${follower.followerId}");
+    expect(notificationsRouteSource).toContain("target=${pushDiagnosticId(String(targetPlayerId))}");
+    expect(notificationsRouteSource).not.toContain("target=${targetPlayerId}");
   });
 });
