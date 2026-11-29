@@ -2214,7 +2214,7 @@ export default function SoloGame() {
                 {!rewardedUsed && isPremium && (
                   <button
                     onClick={() => { setTimeLeft(prev => prev + 20); setRewardedUsed(true); }}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-400/50 bg-yellow-400/15 text-yellow-300 text-xs font-bold hover:bg-yellow-400/25 transition-all"
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-400/50 bg-yellow-400/15 text-yellow-300 text-xs font-bold hover:bg-yellow-400/25 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     ⭐ +20s
                   </button>
@@ -2222,7 +2222,7 @@ export default function SoloGame() {
                 {!rewardedUsed && !isPremium && !REWARDED_ADS_DISABLED && (
                   <button
                     onClick={() => setRewardedAdType("extraTime")}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 text-xs font-bold hover:bg-yellow-500/20 transition-all"
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 text-xs font-bold hover:bg-yellow-500/20 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     <Tv2 className="w-3.5 h-3.5" /> +30s
                   </button>
@@ -2246,7 +2246,7 @@ export default function SoloGame() {
                       pendingHintRef.current = { category: empty, word };
                       setRewardedAdType("hint");
                     }}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-bold hover:bg-cyan-500/20 transition-all"
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-bold hover:bg-cyan-500/20 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     💡 {lang === "en" ? "Hint" : lang === "pt" ? "Dica" : lang === "fr" ? "Indice" : "Pista"}
                   </button>
@@ -2270,12 +2270,21 @@ export default function SoloGame() {
                       }
                       setHintUsed(true);
                     }}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-400/50 bg-cyan-400/15 text-cyan-300 text-xs font-bold hover:bg-cyan-400/25 transition-all"
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-400/50 bg-cyan-400/15 text-cyan-300 text-xs font-bold hover:bg-cyan-400/25 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     ⭐ 💡 {lang === "en" ? "Hint" : lang === "pt" ? "Dica" : lang === "fr" ? "Indice" : "Pista"}
                   </button>
                 )}
               </div>
+
+              <InGameHelpGuide
+                open={showInGameHelp}
+                step={tutorialHelpStep}
+                steps={inGameHelpSteps}
+                lang={lang}
+                onNext={advanceInGameHelp}
+                onSkip={closeInGameHelp}
+              />
 
               {hintReveal && (
                 <motion.div
