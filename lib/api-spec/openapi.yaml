@@ -211,8 +211,9 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: |
-            A player with that name (case-insensitive, trimmed) is already in
-            the room. Client should prompt for a different name. Body shape:
+            A guest player with that name (case-insensitive, trimmed) is already
+            in the room. Registered accounts are identified by playerId and may
+            share display names. Body shape:
             `{ "error": "name_taken" }`.
           content:
             application/json:
