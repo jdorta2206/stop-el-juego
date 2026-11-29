@@ -90,7 +90,12 @@ describe("push activation telemetry", () => {
     expect(hookSource).toContain('"push_activation_failed"');
     expect(hookSource).toContain("keepalive: true");
     expect(hookSource).toContain(".catch(() => {})");
-    expect(hookSource).not.toContain("subscription.endpoint");
-    expect(hookSource).not.toContain("applicationServerKey");
+    const telemetryHelper = hookSource.slice(
+      hookSource.indexOf("function reportPushActivationEvent"),
+      hookSource.indexOf("async function getServerVapidPublicKey"),
+    );
+    expect(telemetryHelper).not.toContain("endpoint");
+    expect(telemetryHelper).not.toContain("applicationServerKey");
+    expect(telemetryHelper).not.toContain("playerId");
   });
 });
