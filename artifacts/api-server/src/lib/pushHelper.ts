@@ -137,7 +137,7 @@ function dedupeByPlayer(rows: PushRow[]): PushRow[] {
 export async function sendPushToPlayer(playerId: string, payload: PushPayload): Promise<number> {
   if (!VAPID_PUBLIC || !VAPID_PRIVATE) return 0;
   if (!allowNotification(playerId, payload)) {
-    console.log(`[push] throttled player=${playerId} kind=${notificationKind(payload)} title=${payload.title}`);
+    console.log(`[push] throttled player=${pushDiagnosticId(playerId)} kind=${notificationKind(payload)} title=${payload.title}`);
     return 0;
   }
 
@@ -337,7 +337,7 @@ export async function notifyFollowersPlayerOnline(
             if (isStalePushEndpointStatus(e?.statusCode)) {
               await cleanStaleEndpoint(row);
             } else {
-              console.error(`[push] friend-online failed status=${e?.statusCode ?? "unknown"} follower=${follower.followerId}`);
+              console.error(`[push] friend-online failed status=${e?.statusCode ?? "unknown"} follower=${pushDiagnosticId(follower.followerId)}`);
             }
           }
         }
