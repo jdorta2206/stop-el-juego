@@ -176,8 +176,6 @@ export async function sendPushToPlayer(playerId: string, payload: PushPayload): 
     throw error;
   }
 
-  if (picked.length === 0) recordPushAudit(playerId, null, kind, "skipped_no_subscription");
-
   // Log counts and irreversible hashes only; never expose endpoints, keys, or raw player IDs.
   console.info(`[push] delivery-start player=${pushDiagnosticId(playerId)} subscriptions=${rows.length} kind=${notificationKind(payload)}`);
 
@@ -185,6 +183,7 @@ export async function sendPushToPlayer(playerId: string, payload: PushPayload): 
   // the player. dedupeByPlayer() is only for broadcasts, where one notification
   // per player is intentional; push_subscriptions.endpoint is already unique.
   const picked = rows;
+  if (picked.length === 0) recordPushAudit(playerId, null, kind, "skipped_no_subscription");
 
   let sent = 0;
   await Promise.allSettled(picked.map(async (row) => {
