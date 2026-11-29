@@ -438,7 +438,11 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
             )
         )::int AS guest_devices_deliverable,
         (SELECT COUNT(*)::int FROM analytics_events WHERE trusted = TRUE AND event_name = 'push_notification_click' AND created_at >= NOW() - INTERVAL '24 hours') AS clicks_24h,
-        (SELECT COUNT(*)::int FROM analytics_events WHERE trusted = TRUE AND event_name = 'push_notification_click' AND created_at >= NOW() - INTERVAL '7 days') AS clicks_7d
+        (SELECT COUNT(*)::int FROM analytics_events WHERE trusted = TRUE AND event_name = 'push_notification_click' AND created_at >= NOW() - INTERVAL '7 days') AS clicks_7d,
+        (SELECT COUNT(*) FILTER (WHERE event_name IN ('push_activation_permission_result', 'push_activation_subscribed', 'push_activation_failed'))::int FROM analytics_events WHERE trusted = FALSE AND event_name IN ('push_activation_permission_result', 'push_activation_subscribed', 'push_activation_failed') AND created_at >= NOW() - INTERVAL '7 days') AS activation_events_7d,
+        (SELECT COUNT(*)::int FROM analytics_events WHERE trusted = FALSE AND event_name = 'push_activation_permission_result' AND metadata_json::jsonb->>'result' = 'granted' AND created_at >= NOW() - INTERVAL '7 days') AS permission_granted_7d,
+        (SELECT COUNT(*)::int FROM analytics_events WHERE trusted = FALSE AND event_name = 'push_activation_subscribed' AND created_at >= NOW() - INTERVAL '7 days') AS subscriptions_created_7d,
+        (SELECT COUNT(*)::int FROM analytics_events WHERE trusted = FALSE AND event_name = 'push_activation_failed' AND created_at >= NOW() - INTERVAL '7 days') AS activation_failures_7d
       FROM push_subscriptions
     `)).rows[0] as Record<string, unknown> | undefined; })();
     const topPromise = (async () => { return (
@@ -963,7 +967,14 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
     <div class="card"><div class="label">Clics comunicados · 24 h</div><div class="val">${num(pushMetrics?.clicks_24h)}</div></div>
     <div class="card"><div class="label">Clics comunicados · 7 días</div><div class="val">${num(pushMetrics?.clicks_7d)}</div></div>
   </div>
-  <p class="sub">“Elegible” significa que existe una suscripción guardada, activada y sin pausa; no confirma que Android o el navegador muestre el aviso. Los clics son telemetría comunicada por el navegador. La aceptación del proveedor de push se consulta en los registros de Railway y tampoco equivale a recepción confirmada.</p>
+  <h3>Activación comunicada por los dispositivos · últimos 7 días</h3>
+  <div class="cards">
+    <div class="card"><div class="label">Resultados de activación</div><div class="val">${num(pushMetrics?.activation_events_7d)}</div></div>
+    <div class="card"><div class="label">Permisos concedidos</div><div class="val">${num(pushMetrics?.permission_granted_7d)}</div></div>
+    <div class="card"><div class="label">Suscripciones registradas</div><div class="val">${num(pushMetrics?.subscriptions_created_7d)}</div></div>
+    <div class="card"><div class="label">Fallos comunicados</div><div class="val">${num(pushMetrics?.activation_failures_7d)}</div></div>
+  </div>
+  <p class="sub">“Elegible” significa que existe una suscripción guardada, activada y sin pausa; no confirma que Android o el navegador muestre el aviso. Los clics y resultados de activación son telemetría comunicada por el cliente, no confirmaciones del sistema operativo. Los fallos se agrupan por categoría y no guardan endpoints, claves ni tokens. La aceptación del proveedor de push se consulta en los registros de Railway y tampoco equivale a recepción confirmada.</p>
 
   <h2>Notificaciones</h2>
   <form method="post" action="/test/notify-mundial" onsubmit="return confirm('¿Enviar la notificación del Pack Mundial a TODOS los jugadores suscritos?');">
