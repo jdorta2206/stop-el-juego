@@ -100,6 +100,9 @@ export async function ensureIndexes(): Promise<void> {
     `CREATE TABLE IF NOT EXISTS halloween_scare_cooldowns (room_id integer NOT NULL, player_id text NOT NULL, available_at timestamp with time zone NOT NULL, updated_at timestamp with time zone NOT NULL DEFAULT NOW(), PRIMARY KEY (room_id, player_id))`,
     `CREATE TABLE IF NOT EXISTS halloween_migration_state (migration_key text PRIMARY KEY, completed_at timestamp NOT NULL DEFAULT NOW())`,
     `CREATE TABLE IF NOT EXISTS stop_data_migrations (migration_key text PRIMARY KEY, completed_at timestamp NOT NULL DEFAULT NOW())`,
+    `CREATE TABLE IF NOT EXISTS push_delivery_events (id bigserial PRIMARY KEY, created_at timestamp NOT NULL DEFAULT NOW(), player_hash char(64) NOT NULL, endpoint_hash char(64), category varchar(64) NOT NULL, outcome varchar(32) NOT NULL, status_code integer)`,
+    `CREATE INDEX CONCURRENTLY IF NOT EXISTS push_delivery_events_created_category_idx ON push_delivery_events (created_at DESC, category, outcome)`,
+    `CREATE INDEX CONCURRENTLY IF NOT EXISTS push_delivery_events_created_at_idx ON push_delivery_events (created_at)`,
   ];
 
   for (const stmt of stmts) {
