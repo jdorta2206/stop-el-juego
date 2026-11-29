@@ -211,30 +211,8 @@ export default function SoloGame() {
   const [tutorialActive, setTutorialActive] = useState(isTutorial);
   const [showInGameHelp, setShowInGameHelp] = useState(false);
   const [tutorialHelpStep, setTutorialHelpStep] = useState(0);
-  useEffect(() => {
-    if (gameState !== "PLAYING" || !isTutorial) return;
-    let alreadySeen = false;
-    try {
-      alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1";
-    } catch {
-      // Storage can be unavailable; still show the guide in this session.
-    }
-    if (!alreadySeen) {
-      setTutorialHelpStep(0);
-      setShowInGameHelp(true);
-    }
-  }, [gameState, isTutorial]);
-
-  useEffect(() => {
-    if (!showInGameHelp) return;
-    gameTimerPausedRef.current = true;
-    try {
-      localStorage.setItem("stop_ftue_game_help_seen", "1");
-    } catch {
-      // Do not block the guide when persistence is unavailable.
-    }
-    return () => { gameTimerPausedRef.current = false; };
-  }, [showInGameHelp]);
+  const [activeHelpSteps, setActiveHelpSteps] = useState<HelpStep[]>([]);
+  const helpGuideOpenRef = useRef(false);
 
   const showRewardHelp = isPremium || !REWARDED_ADS_DISABLED;
   const inGameHelpSteps: HelpStep[] = [
@@ -261,14 +239,76 @@ export default function SoloGame() {
       target: "stop",
     },
   ];
+  // Keep the guide's steps fixed for the whole time it is open. Premium
+  // status and one-use controls can resolve/change while the round is running.
+  const openInGameHelp = () => {
+    setTutorialHelpStep(0);
+    setActiveHelpSteps(inGameHelpSteps);
+    setShowInGameHelp(true);
+  };
   const closeInGameHelp = () => {
-    gameTimerPausedRef.current = false;
+    helpGuideOpenRef.current = false;
     setShowInGameHelp(false);
   };
   const advanceInGameHelp = () => {
-    if (tutorialHelpStep >= inGameHelpSteps.length - 1) closeInGameHelp();
+    if (tutorialHelpStep >= activeHelpSteps.length - 1) closeInGameHelp();
     else setTutorialHelpStep((step) => step + 1);
   };
+
+  // Web Locks provides an atomic cross-tab claim so only one tab can show
+  // the first-game guide. Keep the lock until the guide is dismissed.
+  useEffect(() => {
+    if (gameState !== "PLAYING" || !isTutorial) return;
+    let cancelled = false;
+    let releaseGuideLock: (() => void) | null = null;
+    const showGuide = () => {
+      if (cancelled) return;
+      let alreadySeen = false;
+      try {
+        alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1";
+      } catch {
+        // Storage can be unavailable; the guide can still be shown this session.
+      }
+      if (alreadySeen) return;
+      setTutorialHelpStep(0);
+      setActiveHelpSteps(inGameHelpSteps);
+      setShowInGameHelp(true);
+    };
+
+    if (typeof navigator !== "undefined" && navigator.locks?.request) {
+      void navigator.locks.request("stop-ftue-game-help", { ifAvailable: true }, async (lock) => {
+        if (!lock || cancelled) return;
+        showGuide();
+        if (cancelled) return;
+        await new Promise<void>((resolve) => { releaseGuideLock = resolve; });
+      }).catch(() => {
+        // Fall back for browsers where the lock service is unavailable.
+        showGuide();
+      });
+    } else {
+      // Compatibility fallback for browsers without Web Locks.
+      showGuide();
+    }
+
+    return () => {
+      cancelled = true;
+      releaseGuideLock?.();
+    };
+  // The step list is intentionally captured when the guide opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState, isTutorial]);
+
+  useEffect(() => {
+    if (!showInGameHelp) return;
+    helpGuideOpenRef.current = true;
+    try {
+      // Persist only after React has committed the visible guide.
+      localStorage.setItem("stop_ftue_game_help_seen", "1");
+    } catch {
+      // Do not block the guide when persistence is unavailable.
+    }
+    return () => { helpGuideOpenRef.current = false; };
+  }, [showInGameHelp]);
   const dailyLetter = urlParams.get("letter") || "";
   const dailyCategories = urlParams.get("cats")?.split(",").filter(Boolean) || [];
 
@@ -752,7 +792,7 @@ export default function SoloGame() {
     }
 
     timerRef.current = setInterval(() => {
-      if (gameTimerPausedRef.current || isGameTimerPaused()) return;
+      if (gameTimerPausedRef.current || helpGuideOpenRef.current || isGameTimerPaused()) return;
       setTimeLeft(prev => {
         if (prev <= 1) {
           // Clear the interval immediately (synchronously) so this branch never fires twice
@@ -2227,7 +2267,7 @@ export default function SoloGame() {
               })()}
 
               <div className="mb-3 flex justify-end">
-                <button type="button" onClick={() => { setTutorialHelpStep(0); gameTimerPausedRef.current = true; setShowInGameHelp(true); }} className="rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-400/20">
+                <button type="button" onClick={openInGameHelp} className="rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-400/20">
                   {lang === "en" ? "How to play?" : lang === "pt" ? "Como jogar?" : lang === "fr" ? "Comment jouer ?" : "¿Cómo se juega?"}
                 </button>
               </div>
@@ -2235,7 +2275,7 @@ export default function SoloGame() {
                 {!rewardedUsed && isPremium && (
                   <button
                     onClick={() => { setTimeLeft(prev => prev + 20); setRewardedUsed(true); }}
-                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-400/50 bg-yellow-400/15 text-yellow-300 text-xs font-bold hover:bg-yellow-400/25 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-400/50 bg-yellow-400/15 text-yellow-300 text-xs font-bold hover:bg-yellow-400/25 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     ⭐ +20s
                   </button>
@@ -2302,7 +2342,7 @@ export default function SoloGame() {
               <InGameHelpGuide
                 open={showInGameHelp}
                 step={tutorialHelpStep}
-                steps={inGameHelpSteps}
+                steps={activeHelpSteps}
                 lang={lang}
                 onNext={advanceInGameHelp}
                 onSkip={closeInGameHelp}
