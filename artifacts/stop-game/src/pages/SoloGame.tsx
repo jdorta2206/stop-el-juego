@@ -247,6 +247,11 @@ export default function SoloGame() {
   // Keep the guide's steps fixed for the whole time it is open. Premium
   // status and one-use controls can resolve/change while the round is running.
   const openInGameHelp = () => {
+    helpGuideOpenRef.current = true;
+    if (stopTimeoutRef.current) {
+      clearTimeout(stopTimeoutRef.current);
+      stopTimeoutRef.current = null;
+    }
     setTutorialHelpStep(0);
     setActiveHelpSteps(inGameHelpSteps);
     setShowInGameHelp(true);
@@ -255,6 +260,10 @@ export default function SoloGame() {
     helpGuideOpenRef.current = false;
     setShowInGameHelp(false);
   };
+
+  useEffect(() => {
+    if (gameState !== "PLAYING" && showInGameHelp) closeInGameHelp();
+  }, [gameState, showInGameHelp]);
   const advanceInGameHelp = () => {
     if (tutorialHelpStep >= activeHelpSteps.length - 1) closeInGameHelp();
     else setTutorialHelpStep((step) => step + 1);
@@ -348,10 +357,13 @@ export default function SoloGame() {
   const roundTime = tutorialActive ? Math.round(effectiveRoundTime * 1.5) : effectiveRoundTime;
   const maxRounds = isDailyMode ? 1 : isQuickMode ? 1 : MAX_ROUNDS;
 
-  // Remove the tutorial time bonus immediately when another tab completes FTUE.
+  // Remove only the unused tutorial bonus when another tab completes FTUE.
+  // This preserves elapsed time and any extra seconds already earned.
   useEffect(() => {
-    if (ftue.done) setTimeLeft(effectiveRoundTime);
-  }, [ftue.done, effectiveRoundTime]);
+    if (!ftue.done || !tutorialActive) return;
+    const tutorialBonus = Math.max(0, roundTime - effectiveRoundTime);
+    if (tutorialBonus > 0) setTimeLeft((remaining) => Math.max(0, remaining - tutorialBonus));
+  }, [ftue.done, tutorialActive, roundTime, effectiveRoundTime]);
 
   // AI personality. The `isTutorial` flag in the personality picker forces
   // the friendly CHIP during the FTUE; once the tutorial ends, the
@@ -902,6 +914,7 @@ export default function SoloGame() {
   }, []);
 
   const handleStop = async () => {
+    closeInGameHelp();
     // Guard: never run more than once per round
     if (stoppedRef.current) return;
     stoppedRef.current = true;
@@ -994,7 +1007,13 @@ export default function SoloGame() {
     // downstream calculation (scoring, sabotage, steal, oracle, bluff) uses
     // the same, weakened AI — no risk of UI showing a strong AI while
     // score appears small.
-    if (tutorialActive && apiData) {
+    let ftueStillActive = tutorialActive;
+    try {
+      if (localStorage.getItem("stop_ftue_done") === "1") ftueStillActive = false;
+    } catch {
+      // Keep the in-memory state if browser storage is unavailable.
+    }
+    if (ftueStillActive && apiData) {
       const data = apiData as {
         results?: Record<string, { ai?: { response?: string; score?: number } }>;
         aiTotalScore?: number;
@@ -1152,7 +1171,7 @@ export default function SoloGame() {
       // last round so the win condition is decided by the actual final
       // score, not a per-round adjustment.
       let ftueGuaranteedBonus = 0;
-      if (isFirstEverGame && round >= maxRounds) {
+      if (ftueStillActive && isFirstEverGame && round >= maxRounds) {
         const projectedAi = aiTotalScore + as_;
         if (finalPlayerScore <= projectedAi) {
           ftueGuaranteedBonus = projectedAi - finalPlayerScore + 1;
@@ -2298,7 +2317,7 @@ export default function SoloGame() {
               <div className="grid grid-cols-2 gap-2 mb-3">
                 {!rewardedUsed && isPremium && (
                   <button
-                    onClick={() => { setTimeLeft(prev => prev + 20); setRewardedUsed(true); }}
+                    onClick={() => { closeInGameHelp(); setTimeLeft(prev => prev + 20); setRewardedUsed(true); }}
                     className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-400/50 bg-yellow-400/15 text-yellow-300 text-xs font-bold hover:bg-yellow-400/25 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     ⭐ +20s
@@ -2355,6 +2374,7 @@ export default function SoloGame() {
                         return;
                       }
                       setHintUsed(true);
+                      closeInGameHelp();
                     }}
                     className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-400/50 bg-cyan-400/15 text-cyan-300 text-xs font-bold hover:bg-cyan-400/25 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
