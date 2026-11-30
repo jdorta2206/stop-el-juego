@@ -440,7 +440,7 @@ export default function SoloGame() {
         fallbackHelpChannelRef.current = null;
         // If BroadcastChannel cannot be created, do not silently suppress
         // onboarding. Show the guide in this tab as the final fallback.
-        showGuide();
+        showGuide(token);
       }
     };
 
