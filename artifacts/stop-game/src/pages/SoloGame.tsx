@@ -212,15 +212,14 @@ export default function SoloGame() {
 
   // A skip from another tab updates useFTUE through the storage event.
   // Remove the per-game tutorial handicap immediately when that happens.
-  useEffect(() => {
-    if (ftue.done) setTutorialActive(false);
-  }, [ftue.done]);
+  // Cross-tab completion is handled below, after all related state is declared.
   const [showInGameHelp, setShowInGameHelp] = useState(false);
   const [tutorialHelpStep, setTutorialHelpStep] = useState(0);
   const [activeHelpSteps, setActiveHelpSteps] = useState<HelpStep[]>([]);
   const helpGuideOpenRef = useRef(false);
+  const guideShownThisSessionRef = useRef(false);
 
-  const showRewardHelp = isPremium || !REWARDED_ADS_DISABLED;
+  const showRewardHelp = isPremium || (!adsBlocked && !REWARDED_ADS_DISABLED);
   const inGameHelpSteps: HelpStep[] = [
     {
       title: lang === "en" ? "Write your answers" : lang === "pt" ? "Escreve as tuas respostas" : lang === "fr" ? "Écris tes réponses" : "Escribe tus respuestas",
@@ -267,15 +266,23 @@ export default function SoloGame() {
     if (gameState !== "PLAYING" || !isTutorial) return;
     let cancelled = false;
     let releaseGuideLock: (() => void) | null = null;
-    const showGuide = () => {
-      if (cancelled) return false;
-      let alreadySeen = false;
+    const showGuide = (claimAcrossTabs = false) => {
+      if (cancelled || guideShownThisSessionRef.current) return false;
       try {
-        alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1";
+        if (localStorage.getItem("stop_ftue_game_help_seen") === "1") return false;
+        if (claimAcrossTabs) {
+          const claimKey = "stop_ftue_game_help_claim";
+          if (localStorage.getItem(claimKey)) return false;
+          const claimToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+          localStorage.setItem(claimKey, claimToken);
+          if (localStorage.getItem(claimKey) !== claimToken) return false;
+        }
+        localStorage.setItem("stop_ftue_game_help_seen", "1");
       } catch {
-        // Storage can be unavailable; the guide can still be shown this session.
+        // Without Web Locks or persistent storage we cannot safely claim across tabs.
+        if (claimAcrossTabs) return false;
       }
-      if (alreadySeen) return false;
+      guideShownThisSessionRef.current = true;
       setTutorialHelpStep(0);
       setActiveHelpSteps(inGameHelpSteps);
       setShowInGameHelp(true);
@@ -288,12 +295,12 @@ export default function SoloGame() {
         if (!showGuide() || cancelled) return;
         await new Promise<void>((resolve) => { releaseGuideLock = resolve; });
       }).catch(() => {
-        // Fall back for browsers where the lock service is unavailable.
-        showGuide();
+        // Use a synchronous localStorage claim when Web Locks fails.
+        showGuide(true);
       });
     } else {
-      // Compatibility fallback for browsers without Web Locks.
-      showGuide();
+      // Compatibility fallback uses the same cross-tab claim.
+      showGuide(true);
     }
 
     return () => {
@@ -307,12 +314,6 @@ export default function SoloGame() {
   useEffect(() => {
     if (!showInGameHelp) return;
     helpGuideOpenRef.current = true;
-    try {
-      // Persist only after React has committed the visible guide.
-      localStorage.setItem("stop_ftue_game_help_seen", "1");
-    } catch {
-      // Do not block the guide when persistence is unavailable.
-    }
     return () => { helpGuideOpenRef.current = false; };
   }, [showInGameHelp]);
   const dailyLetter = urlParams.get("letter") || "";
@@ -345,6 +346,11 @@ export default function SoloGame() {
   const roundTime = tutorialActive ? Math.round(effectiveRoundTime * 1.5) : effectiveRoundTime;
   const maxRounds = isDailyMode ? 1 : isQuickMode ? 1 : MAX_ROUNDS;
 
+  // Remove the tutorial time bonus immediately when another tab completes FTUE.
+  useEffect(() => {
+    if (ftue.done) setTimeLeft(effectiveRoundTime);
+  }, [ftue.done, effectiveRoundTime]);
+
   // AI personality. The `isTutorial` flag in the personality picker forces
   // the friendly CHIP during the FTUE; once the tutorial ends, the
   // personality is re-picked at the start of each game so a long session
@@ -357,6 +363,16 @@ export default function SoloGame() {
   // startGame() to avoid recordTutorialGame() flipping it mid-match.
   const [isFirstEverGame, setIsFirstEverGame] = useState(false);
   const [aiComment, setAiComment] = useState<string | null>(null);
+
+  // A skip in another tab must remove every tutorial-only benefit immediately.
+  useEffect(() => {
+    if (!ftue.done) return;
+    setTutorialActive(false);
+    setIsFirstEverGame(false);
+    setAiPersonality(pickRandomPersonality({ isTutorial: false }));
+    helpGuideOpenRef.current = false;
+    setShowInGameHelp(false);
+  }, [ftue.done]);
 
   // Achievements system
   const { newlyUnlocked, afterRound, clearNewlyUnlocked } = useAchievements(player?.id);
@@ -2289,7 +2305,7 @@ export default function SoloGame() {
                 {!rewardedUsed && !isPremium && !REWARDED_ADS_DISABLED && (
                   <button
                     onClick={() => { closeInGameHelp(); setRewardedAdType("extraTime"); }}
-                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 text-xs font-bold hover:bg-yellow-500/20 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 text-xs font-bold hover:bg-yellow-500/20 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     <Tv2 className="w-3.5 h-3.5" /> +30s
                   </button>
@@ -2314,7 +2330,7 @@ export default function SoloGame() {
                       closeInGameHelp();
                       setRewardedAdType("hint");
                     }}
-                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-bold hover:bg-cyan-500/20 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-bold hover:bg-cyan-500/20 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     💡 {lang === "en" ? "Hint" : lang === "pt" ? "Dica" : lang === "fr" ? "Indice" : "Pista"}
                   </button>
@@ -2338,7 +2354,7 @@ export default function SoloGame() {
                       }
                       setHintUsed(true);
                     }}
-                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-400/50 bg-cyan-400/15 text-cyan-300 text-xs font-bold hover:bg-cyan-400/25 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-400/50 bg-cyan-400/15 text-cyan-300 text-xs font-bold hover:bg-cyan-400/25 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     ⭐ 💡 {lang === "en" ? "Hint" : lang === "pt" ? "Dica" : lang === "fr" ? "Indice" : "Pista"}
                   </button>
@@ -2384,7 +2400,7 @@ export default function SoloGame() {
                   return (
                     <div
                       key={category}
-                      className={"relative bg-card p-3 rounded-xl border transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "answers" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
+                      className={"relative bg-card p-3 rounded-xl border transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "answers" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                       style={{
                         borderColor: isBluffed ? "#a855f7" : isHidden ? "rgba(59,130,246,0.5)" : isSabotaged ? "#ef4444" : canSabotage ? "#ef444466" : "rgba(255,255,255,0.05)",
                         background: isBluffed ? "rgba(168,85,247,0.08)" : isHidden ? "rgba(59,130,246,0.06)" : undefined,
@@ -2503,7 +2519,7 @@ export default function SoloGame() {
                   <Button
                     variant="destructive"
                     size="xl"
-                    className={"w-full py-6 rounded-full text-3xl shadow-2xl shadow-red-900/50 border-4 border-white/20 " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "stop" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
+                    className={"w-full py-6 rounded-full text-3xl shadow-2xl shadow-red-900/50 border-4 border-white/20 " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "stop" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                     onClick={handleStop}
                   >
                     {t.game.stop}

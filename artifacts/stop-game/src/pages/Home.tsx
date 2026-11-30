@@ -215,8 +215,16 @@ export default function Home() {
 
   const ftue = useFTUE();
   const [showFTUEWelcome, setShowFTUEWelcome] = useState(false);
+  const [ftueSkipError, setFtueSkipError] = useState("");
   const [halloweenModeEnabled, setHalloweenModeEnabledState] = useState(() => HALLOWEEN_PREVIEW ? true : isHalloweenModeEnabled());
   const [halloweenAudioStarted, setHalloweenAudioStarted] = useState(false);
+
+  useEffect(() => {
+    if (ftue.done) {
+      setShowFTUEWelcome(false);
+      setFtueSkipError("");
+    }
+  }, [ftue.done]);
 
   useEffect(() => {
     const onHalloweenAudioStarted = () => setHalloweenAudioStarted(true);
@@ -394,11 +402,20 @@ export default function Home() {
           ftue.dismissWelcome();
         }}
         onSkip={() => {
-          // Keep the welcome open if completion could not be persisted.
-          if (!ftue.finishFTUE()) return;
+          setFtueSkipError("");
+          if (!ftue.finishFTUE()) {
+            setFtueSkipError(
+              lang === "en" ? "The tutorial could not be skipped on this device. Check your browser storage settings and try again." :
+              lang === "pt" ? "Não foi possível saltar o tutorial neste dispositivo. Verifica o armazenamento do navegador e tenta novamente." :
+              lang === "fr" ? "Impossible de passer le tutoriel sur cet appareil. Vérifie le stockage du navigateur et réessaie." :
+              "No se pudo guardar que has saltado el tutorial. Revisa el almacenamiento del navegador e inténtalo de nuevo."
+            );
+            return;
+          }
           setShowFTUEWelcome(false);
           ftue.dismissWelcome();
         }}
+        skipError={ftueSkipError}
       />
 
       {showPremiumModal && (

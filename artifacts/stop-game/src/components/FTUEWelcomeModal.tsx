@@ -7,9 +7,10 @@ interface FTUEWelcomeModalProps {
   open: boolean;
   onClose: () => void;
   onSkip: () => void;
+  skipError?: string;
 }
 
-export function FTUEWelcomeModal({ open, onClose, onSkip }: FTUEWelcomeModalProps) {
+export function FTUEWelcomeModal({ open, onClose, onSkip, skipError }: FTUEWelcomeModalProps) {
   const { t } = useT();
   const ftue = (t as unknown as { ftue: Record<string, string> }).ftue;
 
@@ -95,6 +96,11 @@ export function FTUEWelcomeModal({ open, onClose, onSkip }: FTUEWelcomeModalProp
             >
               {ftue?.skip ?? "Saltar tutorial"}
             </button>
+            {skipError && (
+              <p role="alert" className="mt-2 text-xs font-semibold text-red-200">
+                {skipError}
+              </p>
+            )}
           </motion.div>
         </motion.div>
       )}
