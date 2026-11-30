@@ -77,6 +77,9 @@ const REWARDED_ADS_DISABLED = !ADMOB_ADS_ENABLED || (
   import.meta.env.VITE_REWARDED_ADS_DISABLED === "1" && !isLikelyPlayTwa()
 );
 
+// Survives SoloGame remounts in this tab when both browser storage APIs fail.
+let ftueGameHelpShownInPageSession = false;
+
 function getCrazyCategory(t: any): string | null {
   if (!t.crazyCategories || t.crazyCategories.length === 0) return null;
   if (Math.random() > 0.3) return null; // 30% chance
@@ -312,13 +315,22 @@ export default function SoloGame() {
     let releaseGuideLock: (() => void) | null = null;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     const showGuide = () => {
-      if (cancelled || guideShownThisSessionRef.current) return false;
+      if (cancelled || guideShownThisSessionRef.current || ftueGameHelpShownInPageSession) return false;
       try {
-        if (localStorage.getItem("stop_ftue_game_help_seen") === "1") return false;
+        if (localStorage.getItem("stop_ftue_game_help_seen") === "1") {
+          ftueGameHelpShownInPageSession = true;
+          return false;
+        }
       } catch {
-        try { if (sessionStorage.getItem("stop_ftue_game_help_seen") === "1") return false; } catch {}
+        try {
+          if (sessionStorage.getItem("stop_ftue_game_help_seen") === "1") {
+            ftueGameHelpShownInPageSession = true;
+            return false;
+          }
+        } catch {}
       }
       guideShownThisSessionRef.current = true;
+      ftueGameHelpShownInPageSession = true;
       helpGuideOpenRef.current = true;
       setTutorialHelpStep(0);
       setActiveHelpSteps(inGameHelpSteps);
@@ -347,7 +359,10 @@ export default function SoloGame() {
           if (data?.type === "hello" && guideShownThisSessionRef.current) {
             fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
           }
-          if (data?.type === "shown") guideShownThisSessionRef.current = true;
+          if (data?.type === "shown") {
+            guideShownThisSessionRef.current = true;
+            ftueGameHelpShownInPageSession = true;
+          }
         };
         // Keep the channel alive for this tab's lifetime so later tabs can
         // ask whether the guide has already been shown, even after a round ends.
