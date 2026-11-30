@@ -470,15 +470,9 @@ export default function SoloGame() {
       void attemptClaim();
     };
 
-    if (typeof navigator !== "undefined" && navigator.locks?.request) {
-      void navigator.locks.request("stop-ftue-game-help", { ifAvailable: true }, async (lock) => {
-        if (!lock || cancelled) return;
-        if (!showGuide(claimToken) || cancelled) return;
-        await new Promise<void>((resolve) => { releaseGuideLock = resolve; });
-      }).catch(startIndexedDbFallback);
-    } else {
-      startIndexedDbFallback();
-    }
+    // IndexedDB read/write transactions are the durable atomic fallback for
+    // browsers without Web Locks and also cover later tabs after this tab closes.
+    startIndexedDbFallback();
 
     return () => {
       cancelled = true;
