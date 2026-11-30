@@ -208,6 +208,12 @@ export default function SoloGame() {
   // Snapshot the tutorial flag at game start so a mid-game state change
   // (after recording the game) doesn't change the rules of the round.
   const [tutorialActive, setTutorialActive] = useState(isTutorial);
+
+  // A skip from another tab updates useFTUE through the storage event.
+  // Remove the per-game tutorial handicap immediately when that happens.
+  useEffect(() => {
+    if (ftue.done) setTutorialActive(false);
+  }, [ftue.done]);
   const dailyLetter = urlParams.get("letter") || "";
   const dailyCategories = urlParams.get("cats")?.split(",").filter(Boolean) || [];
 
