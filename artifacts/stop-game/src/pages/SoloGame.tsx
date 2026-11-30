@@ -113,6 +113,64 @@ function getTodayStr(): string {
   }
 }
 
+type FtueGuideClaimStatus = "claimed" | "shown" | "busy" | "unavailable";
+
+function openFtueGuideDatabase(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let request: IDBOpenDBRequest;
+    try { request = indexedDB.open("stop-ftue-coordination", 1); }
+    catch { resolve(null); return; }
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("markers")) request.result.createObjectStore("markers");
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+    request.onblocked = () => resolve(null);
+  });
+}
+
+async function claimFtueGuideInIndexedDb(token: string): Promise<FtueGuideClaimStatus> {
+  const db = await openFtueGuideDatabase();
+  if (!db) return "unavailable";
+  return new Promise((resolve) => {
+    let status: FtueGuideClaimStatus = "busy";
+    try {
+      const transaction = db.transaction("markers", "readwrite");
+      const store = transaction.objectStore("markers");
+      const request = store.get("game-help");
+      request.onsuccess = () => {
+        const current = request.result as { status?: string; token?: string; expiresAt?: number } | undefined;
+        if (current?.status === "shown") status = "shown";
+        else if (!current?.token || !current.expiresAt || current.expiresAt <= Date.now() || current.token === token) {
+          status = "claimed";
+          store.put({ status: "claimed", token, expiresAt: Date.now() + 15000 }, "game-help");
+        }
+      };
+      transaction.oncomplete = () => { db.close(); resolve(status); };
+      transaction.onerror = transaction.onabort = () => { db.close(); resolve("unavailable"); };
+    } catch { db.close(); resolve("unavailable"); }
+  });
+}
+
+async function markFtueGuideShownInIndexedDb(token: string): Promise<void> {
+  const db = await openFtueGuideDatabase();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const transaction = db.transaction("markers", "readwrite");
+      const store = transaction.objectStore("markers");
+      const request = store.get("game-help");
+      request.onsuccess = () => {
+        const current = request.result as { token?: string } | undefined;
+        if (current?.token === token) store.put({ status: "shown", token, expiresAt: 0 }, "game-help");
+      };
+      transaction.oncomplete = () => { db.close(); resolve(); };
+      transaction.onerror = transaction.onabort = () => { db.close(); resolve(); };
+    } catch { db.close(); resolve(); }
+  });
+}
+
 export default function SoloGame() {
   const { player, showAuth } = usePlayer();
   const { isPremium, loading: premiumLoading, error: premiumError } = usePremium(player?.id);
@@ -224,6 +282,7 @@ export default function SoloGame() {
   const guideShownThisSessionRef = useRef(false);
   const pendingHelpOpenRef = useRef(false);
   const fallbackHelpChannelRef = useRef<BroadcastChannel | null>(null);
+  const guideClaimTokenRef = useRef<string | null>(null);
   const [premiumGuideWaitExpired, setPremiumGuideWaitExpired] = useState(false);
 
   // Premium restoration/status can hang on a slow billing provider. Do not let
@@ -314,7 +373,7 @@ export default function SoloGame() {
     let cancelled = false;
     let releaseGuideLock: (() => void) | null = null;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
-    const showGuide = () => {
+    const showGuide = (claimToken: string) => {
       if (cancelled || guideShownThisSessionRef.current || ftueGameHelpShownInPageSession) return false;
       try {
         if (localStorage.getItem("stop_ftue_game_help_seen") === "1") {
@@ -330,6 +389,7 @@ export default function SoloGame() {
         } catch {}
       }
       guideShownThisSessionRef.current = true;
+      guideClaimTokenRef.current = claimToken;
       ftueGameHelpShownInPageSession = true;
       helpGuideOpenRef.current = true;
       setTutorialHelpStep(0);
@@ -337,15 +397,13 @@ export default function SoloGame() {
       setShowInGameHelp(true);
       return true;
     };
-    const startBroadcastFallback = () => {
+    const startBroadcastFallback = (token: string) => {
       if (cancelled) return;
       if (typeof BroadcastChannel === "undefined") {
-        // No cross-tab primitive exists in this browser. Still show the guide
-        // in this tab; the in-memory guard prevents it reopening every round.
-        showGuide();
+        // IndexedDB has already provided the cross-tab claim where available.
+        showGuide(token);
         return;
       }
-      const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const claims = new Set([token]);
       try {
         if (!fallbackHelpChannelRef.current) {
@@ -376,7 +434,7 @@ export default function SoloGame() {
           let alreadySeen = false;
           try { alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1"; } catch {}
           if (alreadySeen || [...claims].sort()[0] !== token) return;
-          if (showGuide()) fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
+          if (showGuide(token)) fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
         }, 250);
       } catch {
         fallbackHelpChannelRef.current?.close();
@@ -387,14 +445,39 @@ export default function SoloGame() {
       }
     };
 
+    const claimToken = Date.now() + "-" + Math.random().toString(36).slice(2);
+    const startIndexedDbFallback = () => {
+      let attempts = 0;
+      const attemptClaim = async () => {
+        if (cancelled) return;
+        const status = await claimFtueGuideInIndexedDb(claimToken);
+        if (cancelled) return;
+        if (status === "shown") {
+          guideShownThisSessionRef.current = true;
+          ftueGameHelpShownInPageSession = true;
+          return;
+        }
+        if (status === "claimed") {
+          showGuide(claimToken);
+          return;
+        }
+        if (status === "busy" && attempts++ < 30) {
+          fallbackTimer = setTimeout(() => { fallbackTimer = null; void attemptClaim(); }, 500);
+          return;
+        }
+        startBroadcastFallback(claimToken);
+      };
+      void attemptClaim();
+    };
+
     if (typeof navigator !== "undefined" && navigator.locks?.request) {
       void navigator.locks.request("stop-ftue-game-help", { ifAvailable: true }, async (lock) => {
         if (!lock || cancelled) return;
-        if (!showGuide() || cancelled) return;
+        if (!showGuide(claimToken) || cancelled) return;
         await new Promise<void>((resolve) => { releaseGuideLock = resolve; });
-      }).catch(startBroadcastFallback);
+      }).catch(startIndexedDbFallback);
     } else {
-      startBroadcastFallback();
+      startIndexedDbFallback();
     }
 
     return () => {
@@ -416,9 +499,15 @@ export default function SoloGame() {
   useEffect(() => {
     if (!showInGameHelp) return;
     helpGuideOpenRef.current = true;
+    ftueGameHelpShownInPageSession = true;
     // Persist only after React has committed the guide to the UI.
     try { localStorage.setItem("stop_ftue_game_help_seen", "1"); }
     catch { try { sessionStorage.setItem("stop_ftue_game_help_seen", "1"); } catch {} }
+    const claimToken = guideClaimTokenRef.current;
+    if (claimToken) {
+      void markFtueGuideShownInIndexedDb(claimToken);
+      fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
+    }
     return () => { helpGuideOpenRef.current = false; };
   }, [showInGameHelp]);
   const dailyLetter = urlParams.get("letter") || "";
