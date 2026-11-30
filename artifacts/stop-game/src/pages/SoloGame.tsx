@@ -347,8 +347,9 @@ export default function SoloGame() {
       } catch {
         fallbackChannel?.close();
         fallbackChannel = null;
-        // No safe cross-tab primitive is available; keep manual help available.
-        guideShownThisSessionRef.current = true;
+        // If BroadcastChannel cannot be created, do not silently suppress
+        // onboarding. Show the guide in this tab as the final fallback.
+        showGuide();
       }
     };
 
