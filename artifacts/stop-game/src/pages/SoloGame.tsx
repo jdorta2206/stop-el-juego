@@ -324,28 +324,23 @@ export default function SoloGame() {
         fallbackChannel.onmessage = (event: MessageEvent) => {
           const data = event.data as { type?: string; token?: string } | null;
           if (data?.type === "claim" && typeof data.token === "string") claims.add(data.token);
+          if (data?.type === "hello" && guideShownThisSessionRef.current) {
+            fallbackChannel?.postMessage({ type: "shown" });
+          }
           if (data?.type === "shown") guideShownThisSessionRef.current = true;
         };
+        // Ask tabs that already completed the guide before electing a new owner.
+        fallbackChannel.postMessage({ type: "hello" });
         fallbackChannel.postMessage({ type: "claim", token });
         // Give other simultaneously-starting tabs time to announce. All
         // contenders choose the same token; later tabs see the durable marker.
         fallbackTimer = setTimeout(() => {
           fallbackTimer = null;
-          if (cancelled || guideShownThisSessionRef.current) {
-            fallbackChannel?.close();
-            fallbackChannel = null;
-            return;
-          }
+          if (cancelled || guideShownThisSessionRef.current) return;
           let alreadySeen = false;
           try { alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1"; } catch {}
-          if (alreadySeen || [...claims].sort()[0] !== token) {
-            fallbackChannel?.close();
-            fallbackChannel = null;
-            return;
-          }
+          if (alreadySeen || [...claims].sort()[0] !== token) return;
           if (showGuide()) fallbackChannel?.postMessage({ type: "shown" });
-          fallbackChannel?.close();
-          fallbackChannel = null;
         }, 250);
       } catch {
         fallbackChannel?.close();
