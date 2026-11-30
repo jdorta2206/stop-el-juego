@@ -218,6 +218,7 @@ export default function SoloGame() {
   const [activeHelpSteps, setActiveHelpSteps] = useState<HelpStep[]>([]);
   const helpGuideOpenRef = useRef(false);
   const guideShownThisSessionRef = useRef(false);
+  const pendingHelpOpenRef = useRef(false);
 
   const showRewardHelp = isPremium || (!adsBlocked && !REWARDED_ADS_DISABLED);
   const inGameHelpSteps: HelpStep[] = [
@@ -247,18 +248,32 @@ export default function SoloGame() {
   // Keep the guide's steps fixed for the whole time it is open. Premium
   // status and one-use controls can resolve/change while the round is running.
   const openInGameHelp = () => {
-    // Wait until Premium status is known so the guide describes controls
-    // the player can actually use.
-    if (premiumLoading) return;
+    // Defer a manual request until Premium status is known so no available
+    // controls are omitted from the guide.
+    if (premiumLoading) {
+      pendingHelpOpenRef.current = true;
+      return;
+    }
+    pendingHelpOpenRef.current = false;
     helpGuideOpenRef.current = true;
     setTutorialHelpStep(0);
     setActiveHelpSteps(inGameHelpSteps);
     setShowInGameHelp(true);
   };
   const closeInGameHelp = () => {
+    pendingHelpOpenRef.current = false;
     helpGuideOpenRef.current = false;
     setShowInGameHelp(false);
   };
+
+  useEffect(() => {
+    if (premiumLoading || gameState !== "PLAYING" || !pendingHelpOpenRef.current) return;
+    pendingHelpOpenRef.current = false;
+    helpGuideOpenRef.current = true;
+    setTutorialHelpStep(0);
+    setActiveHelpSteps(inGameHelpSteps);
+    setShowInGameHelp(true);
+  }, [premiumLoading, gameState, isPremium, rewardedUsed, hintUsed, adsBlocked, lang]);
 
   useEffect(() => {
     if (gameState !== "PLAYING" && showInGameHelp) closeInGameHelp();
@@ -292,8 +307,11 @@ export default function SoloGame() {
       return true;
     };
     const startBroadcastFallback = () => {
-      if (cancelled || typeof BroadcastChannel === "undefined") {
-        guideShownThisSessionRef.current = true;
+      if (cancelled) return;
+      if (typeof BroadcastChannel === "undefined") {
+        // No cross-tab primitive exists in this browser. Still show the guide
+        // in this tab; the in-memory guard prevents it reopening every round.
+        showGuide();
         return;
       }
       const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
