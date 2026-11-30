@@ -248,10 +248,6 @@ export default function SoloGame() {
   // status and one-use controls can resolve/change while the round is running.
   const openInGameHelp = () => {
     helpGuideOpenRef.current = true;
-    if (stopTimeoutRef.current) {
-      clearTimeout(stopTimeoutRef.current);
-      stopTimeoutRef.current = null;
-    }
     setTutorialHelpStep(0);
     setActiveHelpSteps(inGameHelpSteps);
     setShowInGameHelp(true);
@@ -837,10 +833,15 @@ export default function SoloGame() {
             timerRef.current = null;
           }
           // Schedule handleStop outside the state-setter (safe async trigger)
-          stopTimeoutRef.current = setTimeout(() => {
+          const finishWhenUnpaused = () => {
+            if (helpGuideOpenRef.current || gameTimerPausedRef.current || isGameTimerPaused()) {
+              stopTimeoutRef.current = setTimeout(finishWhenUnpaused, 100);
+              return;
+            }
             stopTimeoutRef.current = null;
             void handleStop();
-          }, 0);
+          };
+          stopTimeoutRef.current = setTimeout(finishWhenUnpaused, 0);
           return 0;
         }
         return prev - 1;
