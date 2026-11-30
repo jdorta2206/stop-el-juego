@@ -209,6 +209,7 @@ export default function SoloGame() {
   // Snapshot the tutorial flag at game start so a mid-game state change
   // (after recording the game) doesn't change the rules of the round.
   const [tutorialActive, setTutorialActive] = useState(isTutorial);
+  const ftueStillActiveForResultsRef = useRef(isTutorial);
 
   // A skip from another tab updates useFTUE through the storage event.
   // Remove the per-game tutorial handicap immediately when that happens.
@@ -220,7 +221,7 @@ export default function SoloGame() {
   const guideShownThisSessionRef = useRef(false);
   const pendingHelpOpenRef = useRef(false);
 
-  const showRewardHelp = isPremium || (!adsBlocked && !REWARDED_ADS_DISABLED);
+  const showRewardHelp = isPremium || (!isPremium && !REWARDED_ADS_DISABLED);
   const inGameHelpSteps: HelpStep[] = [
     {
       title: lang === "en" ? "Write your answers" : lang === "pt" ? "Escreve as tuas respostas" : lang === "fr" ? "Écris tes réponses" : "Escribe tus respuestas",
@@ -276,7 +277,10 @@ export default function SoloGame() {
   }, [premiumLoading, gameState, isPremium, rewardedUsed, hintUsed, adsBlocked, lang]);
 
   useEffect(() => {
-    if (gameState !== "PLAYING" && showInGameHelp) closeInGameHelp();
+    if (gameState !== "PLAYING") {
+      pendingHelpOpenRef.current = false;
+      if (showInGameHelp) closeInGameHelp();
+    }
   }, [gameState, showInGameHelp]);
   const advanceInGameHelp = () => {
     if (tutorialHelpStep >= activeHelpSteps.length - 1) closeInGameHelp();
@@ -295,12 +299,11 @@ export default function SoloGame() {
       if (cancelled || guideShownThisSessionRef.current) return false;
       try {
         if (localStorage.getItem("stop_ftue_game_help_seen") === "1") return false;
-        localStorage.setItem("stop_ftue_game_help_seen", "1");
       } catch {
-        // The BroadcastChannel election still coordinates active tabs when
-        // storage is unavailable; the in-memory guard prevents repeat display.
+        try { if (sessionStorage.getItem("stop_ftue_game_help_seen") === "1") return false; } catch {}
       }
       guideShownThisSessionRef.current = true;
+      helpGuideOpenRef.current = true;
       setTutorialHelpStep(0);
       setActiveHelpSteps(inGameHelpSteps);
       setShowInGameHelp(true);
@@ -376,6 +379,9 @@ export default function SoloGame() {
   useEffect(() => {
     if (!showInGameHelp) return;
     helpGuideOpenRef.current = true;
+    // Persist only after React has committed the guide to the UI.
+    try { localStorage.setItem("stop_ftue_game_help_seen", "1"); }
+    catch { try { sessionStorage.setItem("stop_ftue_game_help_seen", "1"); } catch {} }
     return () => { helpGuideOpenRef.current = false; };
   }, [showInGameHelp]);
   const dailyLetter = urlParams.get("letter") || "";
@@ -1069,6 +1075,7 @@ export default function SoloGame() {
     } catch {
       // Keep the in-memory state if browser storage is unavailable.
     }
+    ftueStillActiveForResultsRef.current = ftueStillActive;
     if (ftueStillActive && apiData) {
       const data = apiData as {
         results?: Record<string, { ai?: { response?: string; score?: number } }>;
@@ -1227,7 +1234,7 @@ export default function SoloGame() {
       // last round so the win condition is decided by the actual final
       // score, not a per-round adjustment.
       let ftueGuaranteedBonus = 0;
-      if (ftueStillActive && isFirstEverGame && round >= maxRounds) {
+      if (ftueStillActiveForResultsRef.current && isFirstEverGame && round >= maxRounds) {
         const projectedAi = aiTotalScore + as_;
         if (finalPlayerScore <= projectedAi) {
           ftueGuaranteedBonus = projectedAi - finalPlayerScore + 1;
