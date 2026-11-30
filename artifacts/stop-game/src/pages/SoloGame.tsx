@@ -220,6 +220,7 @@ export default function SoloGame() {
   const helpGuideOpenRef = useRef(false);
   const guideShownThisSessionRef = useRef(false);
   const pendingHelpOpenRef = useRef(false);
+  const fallbackHelpChannelRef = useRef<BroadcastChannel | null>(null);
   const [premiumGuideWaitExpired, setPremiumGuideWaitExpired] = useState(false);
 
   // Premium restoration/status can hang on a slow billing provider. Do not let
@@ -310,7 +311,6 @@ export default function SoloGame() {
     let cancelled = false;
     let releaseGuideLock: (() => void) | null = null;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
-    let fallbackChannel: BroadcastChannel | null = null;
     const showGuide = () => {
       if (cancelled || guideShownThisSessionRef.current) return false;
       try {
@@ -336,18 +336,21 @@ export default function SoloGame() {
       const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const claims = new Set([token]);
       try {
-        fallbackChannel = new BroadcastChannel("stop-ftue-game-help");
-        fallbackChannel.onmessage = (event: MessageEvent) => {
+        if (!fallbackHelpChannelRef.current) {
+          fallbackHelpChannelRef.current = new BroadcastChannel("stop-ftue-game-help");
+          fallbackHelpChannelRef.current.onmessage = (event: MessageEvent) => {
           const data = event.data as { type?: string; token?: string } | null;
           if (data?.type === "claim" && typeof data.token === "string") claims.add(data.token);
           if (data?.type === "hello" && guideShownThisSessionRef.current) {
-            fallbackChannel?.postMessage({ type: "shown" });
+            fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
           }
           if (data?.type === "shown") guideShownThisSessionRef.current = true;
-        };
-        // Ask tabs that already completed the guide before electing a new owner.
-        fallbackChannel.postMessage({ type: "hello" });
-        fallbackChannel.postMessage({ type: "claim", token });
+          };
+        }
+        // Keep the channel alive for this tab's lifetime so later tabs can
+        // ask whether the guide has already been shown, even after a round ends.
+        fallbackHelpChannelRef.current.postMessage({ type: "hello" });
+        fallbackHelpChannelRef.current.postMessage({ type: "claim", token });
         // Give other simultaneously-starting tabs time to announce. All
         // contenders choose the same token; later tabs see the durable marker.
         fallbackTimer = setTimeout(() => {
@@ -356,11 +359,11 @@ export default function SoloGame() {
           let alreadySeen = false;
           try { alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1"; } catch {}
           if (alreadySeen || [...claims].sort()[0] !== token) return;
-          if (showGuide()) fallbackChannel?.postMessage({ type: "shown" });
+          if (showGuide()) fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
         }, 250);
       } catch {
-        fallbackChannel?.close();
-        fallbackChannel = null;
+        fallbackHelpChannelRef.current?.close();
+        fallbackHelpChannelRef.current = null;
         // If BroadcastChannel cannot be created, do not silently suppress
         // onboarding. Show the guide in this tab as the final fallback.
         showGuide();
@@ -380,12 +383,18 @@ export default function SoloGame() {
     return () => {
       cancelled = true;
       if (fallbackTimer) clearTimeout(fallbackTimer);
-      fallbackChannel?.close();
+      // The BroadcastChannel intentionally survives round-state changes;
+      // it is closed only when this SoloGame instance unmounts.
       releaseGuideLock?.();
     };
   // Wait for Premium verification before capturing the available guide steps.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [gameState, isTutorial, premiumLoading, premiumGuideWaitExpired]);
+
+  useEffect(() => () => {
+    fallbackHelpChannelRef.current?.close();
+    fallbackHelpChannelRef.current = null;
+  }, []);
 
   useEffect(() => {
     if (!showInGameHelp) return;
