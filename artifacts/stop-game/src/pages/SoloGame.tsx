@@ -247,6 +247,9 @@ export default function SoloGame() {
   // Keep the guide's steps fixed for the whole time it is open. Premium
   // status and one-use controls can resolve/change while the round is running.
   const openInGameHelp = () => {
+    // Wait until Premium status is known so the guide describes controls
+    // the player can actually use.
+    if (premiumLoading) return;
     helpGuideOpenRef.current = true;
     setTutorialHelpStep(0);
     setActiveHelpSteps(inGameHelpSteps);
@@ -268,24 +271,19 @@ export default function SoloGame() {
   // Web Locks provides an atomic cross-tab claim so only one tab can show
   // the first-game guide. Keep the lock until the guide is dismissed.
   useEffect(() => {
-    if (gameState !== "PLAYING" || !isTutorial) return;
+    if (gameState !== "PLAYING" || !isTutorial || premiumLoading) return;
     let cancelled = false;
     let releaseGuideLock: (() => void) | null = null;
-    const showGuide = (claimAcrossTabs = false) => {
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    let fallbackChannel: BroadcastChannel | null = null;
+    const showGuide = () => {
       if (cancelled || guideShownThisSessionRef.current) return false;
       try {
         if (localStorage.getItem("stop_ftue_game_help_seen") === "1") return false;
-        if (claimAcrossTabs) {
-          const claimKey = "stop_ftue_game_help_claim";
-          if (localStorage.getItem(claimKey)) return false;
-          const claimToken = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-          localStorage.setItem(claimKey, claimToken);
-          if (localStorage.getItem(claimKey) !== claimToken) return false;
-        }
         localStorage.setItem("stop_ftue_game_help_seen", "1");
       } catch {
-        // Without Web Locks or persistent storage we cannot safely claim across tabs.
-        if (claimAcrossTabs) return false;
+        // The BroadcastChannel election still coordinates active tabs when
+        // storage is unavailable; the in-memory guard prevents repeat display.
       }
       guideShownThisSessionRef.current = true;
       setTutorialHelpStep(0);
@@ -293,30 +291,68 @@ export default function SoloGame() {
       setShowInGameHelp(true);
       return true;
     };
+    const startBroadcastFallback = () => {
+      if (cancelled || typeof BroadcastChannel === "undefined") {
+        guideShownThisSessionRef.current = true;
+        return;
+      }
+      const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const claims = new Set([token]);
+      try {
+        fallbackChannel = new BroadcastChannel("stop-ftue-game-help");
+        fallbackChannel.onmessage = (event: MessageEvent) => {
+          const data = event.data as { type?: string; token?: string } | null;
+          if (data?.type === "claim" && typeof data.token === "string") claims.add(data.token);
+          if (data?.type === "shown") guideShownThisSessionRef.current = true;
+        };
+        fallbackChannel.postMessage({ type: "claim", token });
+        // Give other simultaneously-starting tabs time to announce. All
+        // contenders choose the same token; later tabs see the durable marker.
+        fallbackTimer = setTimeout(() => {
+          fallbackTimer = null;
+          if (cancelled || guideShownThisSessionRef.current) {
+            fallbackChannel?.close();
+            fallbackChannel = null;
+            return;
+          }
+          let alreadySeen = false;
+          try { alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1"; } catch {}
+          if (alreadySeen || [...claims].sort()[0] !== token) {
+            fallbackChannel?.close();
+            fallbackChannel = null;
+            return;
+          }
+          if (showGuide()) fallbackChannel?.postMessage({ type: "shown" });
+          fallbackChannel?.close();
+          fallbackChannel = null;
+        }, 250);
+      } catch {
+        fallbackChannel?.close();
+        fallbackChannel = null;
+        // No safe cross-tab primitive is available; keep manual help available.
+        guideShownThisSessionRef.current = true;
+      }
+    };
 
     if (typeof navigator !== "undefined" && navigator.locks?.request) {
       void navigator.locks.request("stop-ftue-game-help", { ifAvailable: true }, async (lock) => {
         if (!lock || cancelled) return;
         if (!showGuide() || cancelled) return;
         await new Promise<void>((resolve) => { releaseGuideLock = resolve; });
-      }).catch(() => {
-        // Do not auto-open without an atomic cross-tab lock. The manual
-        // “¿Cómo se juega?” entry point remains available in this browser.
-        guideShownThisSessionRef.current = true;
-      });
+      }).catch(startBroadcastFallback);
     } else {
-      // Avoid duplicate first-game overlays in browsers without Web Locks.
-      // Players can still open the guide manually from the game controls.
-      guideShownThisSessionRef.current = true;
+      startBroadcastFallback();
     }
 
     return () => {
       cancelled = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      fallbackChannel?.close();
       releaseGuideLock?.();
     };
-  // The step list is intentionally captured when the guide opens.
+  // Wait for Premium verification before capturing the available guide steps.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameState, isTutorial]);
+  }, [gameState, isTutorial, premiumLoading]);
 
   useEffect(() => {
     if (!showInGameHelp) return;
