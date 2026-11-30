@@ -34,6 +34,7 @@ import { useToast } from "@/hooks/use-toast";
 import { pickRandomPersonality, getAIComment, type AIPersonality } from "@/data/aiPersonalities";
 import { useFTUE } from "@/hooks/useFTUE";
 import { FirstVictoryCelebration } from "@/components/FirstVictoryCelebration";
+import { InGameHelpGuide, type HelpStep } from "@/components/InGameHelpGuide";
 import { useAchievements } from "@/hooks/useAchievements";
 import { AchievementToast } from "@/components/AchievementToast";
 import { useCollection } from "@/hooks/useCollection";
@@ -214,6 +215,106 @@ export default function SoloGame() {
   useEffect(() => {
     if (ftue.done) setTutorialActive(false);
   }, [ftue.done]);
+  const [showInGameHelp, setShowInGameHelp] = useState(false);
+  const [tutorialHelpStep, setTutorialHelpStep] = useState(0);
+  const [activeHelpSteps, setActiveHelpSteps] = useState<HelpStep[]>([]);
+  const helpGuideOpenRef = useRef(false);
+
+  const showRewardHelp = isPremium || !REWARDED_ADS_DISABLED;
+  const inGameHelpSteps: HelpStep[] = [
+    {
+      title: lang === "en" ? "Write your answers" : lang === "pt" ? "Escreve as tuas respostas" : lang === "fr" ? "Écris tes réponses" : "Escribe tus respuestas",
+      body: lang === "en" ? "Fill each category with a word that starts with the letter shown above." : lang === "pt" ? "Preenche cada categoria com uma palavra que comece pela letra indicada." : lang === "fr" ? "Complète chaque catégorie avec un mot qui commence par la lettre affichée." : "Completa cada categoría con una palabra que empiece por la letra que aparece arriba.",
+      target: "answers",
+    },
+    ...(!rewardedUsed && showRewardHelp ? [{
+      title: lang === "en" ? "Need more time?" : lang === "pt" ? "Precisas de mais tempo?" : lang === "fr" ? "Besoin de plus de temps ?" : "¿Necesitas más tiempo?",
+      body: isPremium
+        ? (lang === "en" ? "Use +20s to add 20 seconds. No ad is needed with Premium." : lang === "pt" ? "Usa +20s para ganhar 20 segundos. Com Premium não precisas de ver anúncios." : lang === "fr" ? "Utilise +20s pour ajouter 20 secondes. Aucune publicité n'est nécessaire avec Premium." : "Pulsa +20s para añadir 20 segundos. Con Premium no necesitas ver anuncios.")
+        : (lang === "en" ? "Use +30s to get extra time by watching a rewarded ad." : lang === "pt" ? "Usa +30s para ganhar tempo vendo um anúncio recompensado." : lang === "fr" ? "Utilise +30s pour gagner du temps en regardant une publicité récompensée." : "Pulsa +30s para conseguir tiempo extra viendo un anuncio recompensado."),
+      target: "time" as const,
+    }] : []),
+    ...(!hintUsed && showRewardHelp ? [{
+      title: lang === "en" ? "A little help" : lang === "pt" ? "Uma pequena ajuda" : lang === "fr" ? "Un petit coup de pouce" : "Una pequeña ayuda",
+      body: lang === "en" ? "Hint can suggest a word for an empty category. Leave at least one category blank first." : lang === "pt" ? "A pista pode sugerir uma palavra para uma categoria vazia. Deixa pelo menos uma categoria em branco." : lang === "fr" ? "L'indice peut proposer un mot pour une catégorie vide. Laisse d'abord une catégorie vide." : "La pista puede sugerirte una palabra para una categoría vacía. Deja al menos una categoría sin rellenar.",
+      target: "hint" as const,
+    }] : []),
+    {
+      title: lang === "en" ? "Press STOP when you're done" : lang === "pt" ? "Carrega em STOP quando terminares" : lang === "fr" ? "Appuie sur STOP quand tu as fini" : "Pulsa STOP cuando termines",
+      body: lang === "en" ? "You can end the round before the timer reaches zero. Check your answers before stopping." : lang === "pt" ? "Podes terminar a ronda antes de o tempo acabar. Revê as respostas antes de parar." : lang === "fr" ? "Tu peux terminer la manche avant la fin du temps. Vérifie les réponses avant d'arrêter." : "Puedes terminar la ronda antes de que llegue a cero. Revisa las respuestas antes de parar.",
+      target: "stop",
+    },
+  ];
+  // Keep the guide's steps fixed for the whole time it is open. Premium
+  // status and one-use controls can resolve/change while the round is running.
+  const openInGameHelp = () => {
+    setTutorialHelpStep(0);
+    setActiveHelpSteps(inGameHelpSteps);
+    setShowInGameHelp(true);
+  };
+  const closeInGameHelp = () => {
+    helpGuideOpenRef.current = false;
+    setShowInGameHelp(false);
+  };
+  const advanceInGameHelp = () => {
+    if (tutorialHelpStep >= activeHelpSteps.length - 1) closeInGameHelp();
+    else setTutorialHelpStep((step) => step + 1);
+  };
+
+  // Web Locks provides an atomic cross-tab claim so only one tab can show
+  // the first-game guide. Keep the lock until the guide is dismissed.
+  useEffect(() => {
+    if (gameState !== "PLAYING" || !isTutorial) return;
+    let cancelled = false;
+    let releaseGuideLock: (() => void) | null = null;
+    const showGuide = () => {
+      if (cancelled) return false;
+      let alreadySeen = false;
+      try {
+        alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1";
+      } catch {
+        // Storage can be unavailable; the guide can still be shown this session.
+      }
+      if (alreadySeen) return false;
+      setTutorialHelpStep(0);
+      setActiveHelpSteps(inGameHelpSteps);
+      setShowInGameHelp(true);
+      return true;
+    };
+
+    if (typeof navigator !== "undefined" && navigator.locks?.request) {
+      void navigator.locks.request("stop-ftue-game-help", { ifAvailable: true }, async (lock) => {
+        if (!lock || cancelled) return;
+        if (!showGuide() || cancelled) return;
+        await new Promise<void>((resolve) => { releaseGuideLock = resolve; });
+      }).catch(() => {
+        // Fall back for browsers where the lock service is unavailable.
+        showGuide();
+      });
+    } else {
+      // Compatibility fallback for browsers without Web Locks.
+      showGuide();
+    }
+
+    return () => {
+      cancelled = true;
+      releaseGuideLock?.();
+    };
+  // The step list is intentionally captured when the guide opens.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState, isTutorial]);
+
+  useEffect(() => {
+    if (!showInGameHelp) return;
+    helpGuideOpenRef.current = true;
+    try {
+      // Persist only after React has committed the visible guide.
+      localStorage.setItem("stop_ftue_game_help_seen", "1");
+    } catch {
+      // Do not block the guide when persistence is unavailable.
+    }
+    return () => { helpGuideOpenRef.current = false; };
+  }, [showInGameHelp]);
   const dailyLetter = urlParams.get("letter") || "";
   const dailyCategories = urlParams.get("cats")?.split(",").filter(Boolean) || [];
 
@@ -697,7 +798,7 @@ export default function SoloGame() {
     }
 
     timerRef.current = setInterval(() => {
-      if (gameTimerPausedRef.current || isGameTimerPaused()) return;
+      if (gameTimerPausedRef.current || helpGuideOpenRef.current || isGameTimerPaused()) return;
       setTimeLeft(prev => {
         if (prev <= 1) {
           // Clear the interval immediately (synchronously) so this branch never fires twice
@@ -2171,19 +2272,24 @@ export default function SoloGame() {
                 );
               })()}
 
+              <div className="mb-3 flex justify-end">
+                <button type="button" onClick={openInGameHelp} className="rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-400/20">
+                  {lang === "en" ? "How to play?" : lang === "pt" ? "Como jogar?" : lang === "fr" ? "Comment jouer ?" : "¿Cómo se juega?"}
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-2 mb-3">
                 {!rewardedUsed && isPremium && (
                   <button
                     onClick={() => { setTimeLeft(prev => prev + 20); setRewardedUsed(true); }}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-400/50 bg-yellow-400/15 text-yellow-300 text-xs font-bold hover:bg-yellow-400/25 transition-all"
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-400/50 bg-yellow-400/15 text-yellow-300 text-xs font-bold hover:bg-yellow-400/25 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     ⭐ +20s
                   </button>
                 )}
                 {!rewardedUsed && !isPremium && !REWARDED_ADS_DISABLED && (
                   <button
-                    onClick={() => setRewardedAdType("extraTime")}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 text-xs font-bold hover:bg-yellow-500/20 transition-all"
+                    onClick={() => { closeInGameHelp(); setRewardedAdType("extraTime"); }}
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 text-xs font-bold hover:bg-yellow-500/20 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     <Tv2 className="w-3.5 h-3.5" /> +30s
                   </button>
@@ -2205,9 +2311,10 @@ export default function SoloGame() {
                         return;
                       }
                       pendingHintRef.current = { category: empty, word };
+                      closeInGameHelp();
                       setRewardedAdType("hint");
                     }}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-bold hover:bg-cyan-500/20 transition-all"
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-bold hover:bg-cyan-500/20 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     💡 {lang === "en" ? "Hint" : lang === "pt" ? "Dica" : lang === "fr" ? "Indice" : "Pista"}
                   </button>
@@ -2231,12 +2338,21 @@ export default function SoloGame() {
                       }
                       setHintUsed(true);
                     }}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-400/50 bg-cyan-400/15 text-cyan-300 text-xs font-bold hover:bg-cyan-400/25 transition-all"
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-400/50 bg-cyan-400/15 text-cyan-300 text-xs font-bold hover:bg-cyan-400/25 transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     ⭐ 💡 {lang === "en" ? "Hint" : lang === "pt" ? "Dica" : lang === "fr" ? "Indice" : "Pista"}
                   </button>
                 )}
               </div>
+
+              <InGameHelpGuide
+                open={showInGameHelp}
+                step={tutorialHelpStep}
+                steps={activeHelpSteps}
+                lang={lang}
+                onNext={advanceInGameHelp}
+                onSkip={closeInGameHelp}
+              />
 
               {hintReveal && (
                 <motion.div
@@ -2268,7 +2384,7 @@ export default function SoloGame() {
                   return (
                     <div
                       key={category}
-                      className="relative bg-card p-3 rounded-xl border transition-all"
+                      className={"relative bg-card p-3 rounded-xl border transition-all " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "answers" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                       style={{
                         borderColor: isBluffed ? "#a855f7" : isHidden ? "rgba(59,130,246,0.5)" : isSabotaged ? "#ef4444" : canSabotage ? "#ef444466" : "rgba(255,255,255,0.05)",
                         background: isBluffed ? "rgba(168,85,247,0.08)" : isHidden ? "rgba(59,130,246,0.06)" : undefined,
@@ -2387,7 +2503,7 @@ export default function SoloGame() {
                   <Button
                     variant="destructive"
                     size="xl"
-                    className="w-full py-6 rounded-full text-3xl shadow-2xl shadow-red-900/50 border-4 border-white/20"
+                    className={"w-full py-6 rounded-full text-3xl shadow-2xl shadow-red-900/50 border-4 border-white/20 " + (showInGameHelp && inGameHelpSteps[tutorialHelpStep]?.target === "stop" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                     onClick={handleStop}
                   >
                     {t.game.stop}
