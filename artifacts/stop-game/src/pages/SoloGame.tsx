@@ -366,12 +366,11 @@ export default function SoloGame() {
     else setTutorialHelpStep((step) => step + 1);
   };
 
-  // Web Locks provides an atomic cross-tab claim so only one tab can show
-  // the first-game guide. Keep the lock until the guide is dismissed.
+  // An IndexedDB read/write transaction elects one tab atomically. The shown
+  // marker remains durable after that tab closes or the game component unmounts.
   useEffect(() => {
     if (gameState !== "PLAYING" || !isTutorial || (premiumLoading && !premiumGuideWaitExpired)) return;
     let cancelled = false;
-    let releaseGuideLock: (() => void) | null = null;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     const showGuide = (claimToken: string) => {
       if (cancelled || guideShownThisSessionRef.current || ftueGameHelpShownInPageSession) return false;
@@ -479,7 +478,6 @@ export default function SoloGame() {
       if (fallbackTimer) clearTimeout(fallbackTimer);
       // The BroadcastChannel intentionally survives round-state changes;
       // it is closed only when this SoloGame instance unmounts.
-      releaseGuideLock?.();
     };
   // Wait for Premium verification before capturing the available guide steps.
   // eslint-disable-next-line react-hooks/exhaustive-deps
