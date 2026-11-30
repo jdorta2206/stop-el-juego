@@ -295,12 +295,14 @@ export default function SoloGame() {
         if (!showGuide() || cancelled) return;
         await new Promise<void>((resolve) => { releaseGuideLock = resolve; });
       }).catch(() => {
-        // Use a synchronous localStorage claim when Web Locks fails.
-        showGuide(true);
+        // Do not auto-open without an atomic cross-tab lock. The manual
+        // “¿Cómo se juega?” entry point remains available in this browser.
+        guideShownThisSessionRef.current = true;
       });
     } else {
-      // Compatibility fallback uses the same cross-tab claim.
-      showGuide(true);
+      // Avoid duplicate first-game overlays in browsers without Web Locks.
+      // Players can still open the guide manually from the game controls.
+      guideShownThisSessionRef.current = true;
     }
 
     return () => {
