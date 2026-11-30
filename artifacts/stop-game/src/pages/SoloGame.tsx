@@ -338,15 +338,17 @@ export default function SoloGame() {
       try {
         if (!fallbackHelpChannelRef.current) {
           fallbackHelpChannelRef.current = new BroadcastChannel("stop-ftue-game-help");
-          fallbackHelpChannelRef.current.onmessage = (event: MessageEvent) => {
+        }
+        // Refresh the handler for this election so incoming claims are added
+        // to the current contender set, while keeping the channel itself alive.
+        fallbackHelpChannelRef.current.onmessage = (event: MessageEvent) => {
           const data = event.data as { type?: string; token?: string } | null;
           if (data?.type === "claim" && typeof data.token === "string") claims.add(data.token);
           if (data?.type === "hello" && guideShownThisSessionRef.current) {
             fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
           }
           if (data?.type === "shown") guideShownThisSessionRef.current = true;
-          };
-        }
+        };
         // Keep the channel alive for this tab's lifetime so later tabs can
         // ask whether the guide has already been shown, even after a round ends.
         fallbackHelpChannelRef.current.postMessage({ type: "hello" });
