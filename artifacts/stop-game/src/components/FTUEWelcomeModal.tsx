@@ -91,7 +91,10 @@ export function FTUEWelcomeModal({ open, onClose, onSkip, skipError }: FTUEWelco
             </Link>
 
             <button
-              onClick={onSkip}
+              onClick={(event) => {
+                event.stopPropagation();
+                onSkip();
+              }}
               className="mt-3 text-white/40 text-xs hover:text-white/70 transition-colors"
             >
               {ftue?.skip ?? "Saltar tutorial"}
