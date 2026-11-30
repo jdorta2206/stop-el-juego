@@ -220,8 +220,22 @@ export default function SoloGame() {
   const helpGuideOpenRef = useRef(false);
   const guideShownThisSessionRef = useRef(false);
   const pendingHelpOpenRef = useRef(false);
+  const [premiumGuideWaitExpired, setPremiumGuideWaitExpired] = useState(false);
 
-  const showRewardHelp = isPremium || (!isPremium && !REWARDED_ADS_DISABLED);
+  // Premium restoration/status can hang on a slow billing provider. Do not let
+  // that dependency block onboarding forever; after 6s show neutral guidance.
+  useEffect(() => {
+    if (!premiumLoading) {
+      setPremiumGuideWaitExpired(false);
+      return;
+    }
+    setPremiumGuideWaitExpired(false);
+    const timeout = setTimeout(() => setPremiumGuideWaitExpired(true), 6000);
+    return () => clearTimeout(timeout);
+  }, [premiumLoading]);
+
+  const premiumGuideStatusUnknown = premiumLoading && premiumGuideWaitExpired;
+  const showRewardHelp = isPremium || !REWARDED_ADS_DISABLED || premiumLoading;
   const inGameHelpSteps: HelpStep[] = [
     {
       title: lang === "en" ? "Write your answers" : lang === "pt" ? "Escreve as tuas respostas" : lang === "fr" ? "Écris tes réponses" : "Escribe tus respuestas",
@@ -230,9 +244,11 @@ export default function SoloGame() {
     },
     ...(!rewardedUsed && showRewardHelp ? [{
       title: lang === "en" ? "Need more time?" : lang === "pt" ? "Precisas de mais tempo?" : lang === "fr" ? "Besoin de plus de temps ?" : "¿Necesitas más tiempo?",
-      body: isPremium
-        ? (lang === "en" ? "Use +20s to add 20 seconds. No ad is needed with Premium." : lang === "pt" ? "Usa +20s para ganhar 20 segundos. Com Premium não precisas de ver anúncios." : lang === "fr" ? "Utilise +20s pour ajouter 20 secondes. Aucune publicité n'est nécessaire avec Premium." : "Pulsa +20s para añadir 20 segundos. Con Premium no necesitas ver anuncios.")
-        : (lang === "en" ? "Use +30s to get extra time by watching a rewarded ad." : lang === "pt" ? "Usa +30s para ganhar tempo vendo um anúncio recompensado." : lang === "fr" ? "Utilise +30s pour gagner du temps en regardant une publicité récompensée." : "Pulsa +30s para conseguir tiempo extra viendo un anuncio recompensado."),
+      body: premiumGuideStatusUnknown
+        ? (lang === "en" ? "Open the extra-time control to see the option available for your account." : lang === "pt" ? "Abre o controlo de tempo extra para ver a opção disponível na tua conta." : lang === "fr" ? "Ouvre la commande de temps supplémentaire pour voir l'option disponible sur ton compte." : "Abre el control de tiempo extra para ver la opción disponible en tu cuenta.")
+        : isPremium
+          ? (lang === "en" ? "Use +20s to add 20 seconds. No ad is needed with Premium." : lang === "pt" ? "Usa +20s para ganhar 20 segundos. Com Premium não precisas de ver anúncios." : lang === "fr" ? "Utilise +20s pour ajouter 20 secondes. Aucune publicité n'est nécessaire avec Premium." : "Pulsa +20s para añadir 20 segundos. Con Premium no necesitas ver anuncios.")
+          : (lang === "en" ? "Use +30s to get extra time by watching a rewarded ad." : lang === "pt" ? "Usa +30s para ganhar tempo vendo um anúncio recompensado." : lang === "fr" ? "Utilise +30s pour gagner du temps en regardant une publicité récompensée." : "Pulsa +30s para conseguir tiempo extra viendo un anuncio recompensado."),
       target: "time" as const,
     }] : []),
     ...(!hintUsed && showRewardHelp ? [{
@@ -251,7 +267,7 @@ export default function SoloGame() {
   const openInGameHelp = () => {
     // Defer a manual request until Premium status is known so no available
     // controls are omitted from the guide.
-    if (premiumLoading) {
+    if (premiumLoading && !premiumGuideWaitExpired) {
       pendingHelpOpenRef.current = true;
       return;
     }
@@ -268,13 +284,13 @@ export default function SoloGame() {
   };
 
   useEffect(() => {
-    if (premiumLoading || gameState !== "PLAYING" || !pendingHelpOpenRef.current) return;
+    if ((premiumLoading && !premiumGuideWaitExpired) || gameState !== "PLAYING" || !pendingHelpOpenRef.current) return;
     pendingHelpOpenRef.current = false;
     helpGuideOpenRef.current = true;
     setTutorialHelpStep(0);
     setActiveHelpSteps(inGameHelpSteps);
     setShowInGameHelp(true);
-  }, [premiumLoading, gameState, isPremium, rewardedUsed, hintUsed, adsBlocked, lang]);
+  }, [premiumLoading, premiumGuideWaitExpired, gameState, isPremium, rewardedUsed, hintUsed, adsBlocked, lang]);
 
   useEffect(() => {
     if (gameState !== "PLAYING") {
@@ -290,7 +306,7 @@ export default function SoloGame() {
   // Web Locks provides an atomic cross-tab claim so only one tab can show
   // the first-game guide. Keep the lock until the guide is dismissed.
   useEffect(() => {
-    if (gameState !== "PLAYING" || !isTutorial || premiumLoading) return;
+    if (gameState !== "PLAYING" || !isTutorial || (premiumLoading && !premiumGuideWaitExpired)) return;
     let cancelled = false;
     let releaseGuideLock: (() => void) | null = null;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
@@ -369,7 +385,7 @@ export default function SoloGame() {
     };
   // Wait for Premium verification before capturing the available guide steps.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameState, isTutorial, premiumLoading]);
+  }, [gameState, isTutorial, premiumLoading, premiumGuideWaitExpired]);
 
   useEffect(() => {
     if (!showInGameHelp) return;
