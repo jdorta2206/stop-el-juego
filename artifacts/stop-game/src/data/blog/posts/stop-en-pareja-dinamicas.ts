@@ -3,7 +3,7 @@ import type { BlogPost } from "../types";
 const post: BlogPost = {
   slug: "stop-en-pareja-dinamicas",
   title: "STOP en pareja: 15 ideas divertidas para jugar a dos",
-  description: "El STOP no es solo para grupos: en pareja es ideal para citas, sobremesa o trayectos largos. 15 dinámicas y modos especiales para hacerlo divertido.",
+  description: "El STOP no es solo para grupos: en pareja es ideal para citas y sobremesas; en los trayectos en coche solo puede jugar el copiloto o quienes estén estacionados en un lugar seguro. 15 dinámicas para hacerlo divertido.",
   keywords: ["STOP en pareja", "jugar a dos Scattergories", "juego pareja palabras", "STOP cita", "STOP viaje"],
   publishedAt: "2026-05-08",
   author: "Equipo STOP",
@@ -100,7 +100,7 @@ Solo de cocina:
 - Bebida
 - Restaurante donde habéis estado
 
-> 🍷 Acompáñalo de una bebida que os guste y conviértelo en cita gastronómica.
+> 🥤 Acompáñalo de una bebida que os guste y conviértelo en cita gastronómica.
 
 ## 13. STOP "tu turno, mi turno"
 
