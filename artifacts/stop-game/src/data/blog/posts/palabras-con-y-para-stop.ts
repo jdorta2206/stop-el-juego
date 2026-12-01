@@ -26,8 +26,10 @@ Veamos ejemplos que empiezan por Y; comprobad su significado y las reglas de ace
 
 ## Nombres de persona con Y
 
-- **Yolanda, Yésica / Jessica, Yamila, Yara, Yasmín** (femeninos)
-- **Yago / Iago, Yannick, Yusuf, Yuri** (masculinos)
+- **Yolanda, Yésica, Yamila, Yara, Yasmín** (femeninos)
+- **Yago, Yannick, Yusuf, Yuri** (masculinos)
+
+Jessica e Iago son grafías distintas: no sirven como respuesta con Y porque empiezan por J.
 - **Yon, Yeray** (vasco/canario)
 
 > **Ejemplo:** "Yolanda" es un nombre propio; utilizadlo si vuestra partida admite nombres de persona.
@@ -44,16 +46,13 @@ Aquí hay opciones reales:
 - **Yak** (bóvido del Tíbet)
 - **Yacaré** (caimán sudamericano)
 - **Yegua** (hembra del caballo)
-- **Yorkshire** (raza de perro)
-- **Yaguar** (variante de "jaguar"; comprobad si la aceptáis en vuestro diccionario de referencia)
+- **Yorkshire terrier** (raza canina; algunas partidas aceptan el nombre de la raza como animal)
+
+No incluyo «yaguar» como respuesta segura: antes de usar variantes regionales conviene comprobar que el diccionario acordado las recoge.
 
 ## Colores con Y
 
-Casi nada. Algunos aceptan:
-
-- **Yema** (color amarillo yema de huevo) — discutible
-
-Mejor en blanco.
+No hay un nombre de color de uso general que empiece por Y y sea una respuesta segura en español. Es preferible dejar esta categoría en blanco antes que presentar «yema» como color.
 
 ## Países con Y
 
@@ -89,14 +88,14 @@ Mejor en blanco.
 ## Deportes con Y
 
 - **Yoga** (actividad física; acordad si encaja en vuestra categoría de deportes)
-- **Yudo / Judo** (depende de la escritura)
+- **Yudo** (forma adaptada al español; también se encuentra la grafía internacional «judo»).
 - **Yate** es una embarcación, no un deporte; no lo uses como respuesta para esta categoría.
 
 ## Profesiones con Y
 
 - **Yesero** (el que trabaja con yeso)
 - **Yogui** (practicante de yoga)
-- **Yudoka** (practicante de yudo)
+- **Yudoca** (persona que practica yudo).
 
 ## Marcas con Y
 
