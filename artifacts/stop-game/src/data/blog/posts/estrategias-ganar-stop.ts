@@ -48,7 +48,7 @@ El **Reto Diario** es una función distinta de la modalidad multijugador llamada
 
 ## 5. Usa las ayudas solo cuando te hagan falta
 
-Durante la partida pueden aparecer ayudas como pista, tiempo extra o duplicación, según el modo y las condiciones disponibles. También existe la opción Espía para consultar una respuesta; cada uso resta 10 puntos. En las partidas individuales, el límite depende de si tu cuenta es gratuita o Premium y se aplica a toda la partida: los usos que no gastes en una ronda siguen disponibles en las siguientes. En las salas multijugador, el límite también depende del tipo de cuenta, pero se aplica por ronda y se restablece al comenzar la siguiente.
+Durante la partida pueden aparecer ayudas como pista, tiempo extra o duplicación, según el modo y las condiciones disponibles. También existe la opción Espía para consultar una respuesta; En las partidas individuales, cada uso resta 10 puntos; el límite depende de si tu cuenta es gratuita o Premium y se aplica a toda la partida: los usos que no gastes en una ronda siguen disponibles en las siguientes. En las salas multijugador, el límite depende del tipo de cuenta, se aplica por ronda y se restablece al comenzar la siguiente; si utilizas Espía una o más veces en esa ronda, se descuentan 10 puntos en total.
 
 No gastes una ayuda por impulso. Valora si puede resolver un bloqueo real o mejorar una respuesta que todavía estás preparando. Las opciones disponibles pueden variar según el modo y la cuenta.
 
