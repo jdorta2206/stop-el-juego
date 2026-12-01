@@ -285,7 +285,6 @@ export default function SoloGame() {
   const [activeHelpSteps, setActiveHelpSteps] = useState<HelpStep[]>([]);
   const helpGuideOpenRef = useRef(false);
   const guideShownThisSessionRef = useRef(false);
-  const pendingHelpOpenRef = useRef(false);
   const fallbackHelpChannelRef = useRef<BroadcastChannel | null>(null);
   const guideClaimTokenRef = useRef<string | null>(null);
   // Do not make first-game guidance wait for billing restoration: that would
@@ -318,33 +317,19 @@ export default function SoloGame() {
       target: "stop",
     },
   ];
-  // Keep the guide's steps fixed for the whole time it is open. Premium
-  // status and one-use controls can resolve/change while the round is running.
   const openInGameHelp = () => {
-    pendingHelpOpenRef.current = false;
     helpGuideOpenRef.current = true;
     setTutorialHelpStep(0);
     setActiveHelpSteps(inGameHelpSteps);
     setShowInGameHelp(true);
   };
   const closeInGameHelp = () => {
-    pendingHelpOpenRef.current = false;
     helpGuideOpenRef.current = false;
     setShowInGameHelp(false);
   };
 
   useEffect(() => {
-    if (gameState !== "PLAYING" || !pendingHelpOpenRef.current) return;
-    pendingHelpOpenRef.current = false;
-    helpGuideOpenRef.current = true;
-    setTutorialHelpStep(0);
-    setActiveHelpSteps(inGameHelpSteps);
-    setShowInGameHelp(true);
-  }, [gameState, isPremium, rewardedUsed, hintUsed, adsBlocked, lang]);
-
-  useEffect(() => {
     if (gameState !== "PLAYING") {
-      pendingHelpOpenRef.current = false;
       if (showInGameHelp) closeInGameHelp();
     }
   }, [gameState, showInGameHelp]);
