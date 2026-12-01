@@ -1356,7 +1356,16 @@ export default function SoloGame() {
       // last round so the win condition is decided by the actual final
       // score, not a per-round adjustment.
       let ftueGuaranteedBonus = 0;
-      if (ftueStillActiveForResultsRef.current && isFirstEverGame && round >= maxRounds) {
+      // Re-read durable completion at the exact point the bonus is applied.
+      // A skip from another tab can land after handleStop's earlier check.
+      let ftueActiveForBonus = ftueStillActiveForResultsRef.current;
+      try {
+        if (localStorage.getItem("stop_ftue_done") === "1") ftueActiveForBonus = false;
+      } catch {
+        // Keep the in-memory snapshot when browser storage is unavailable.
+      }
+      ftueStillActiveForResultsRef.current = ftueActiveForBonus;
+      if (ftueActiveForBonus && isFirstEverGame && round >= maxRounds) {
         const projectedAi = aiTotalScore + as_;
         if (finalPlayerScore <= projectedAi) {
           ftueGuaranteedBonus = projectedAi - finalPlayerScore + 1;
