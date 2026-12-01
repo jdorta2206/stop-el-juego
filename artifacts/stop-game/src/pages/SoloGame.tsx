@@ -346,18 +346,20 @@ export default function SoloGame() {
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     const showGuide = (claimToken: string) => {
       if (cancelled || guideShownThisSessionRef.current || ftueGameHelpShownInPageSession) return false;
+      let guideWasSeen = false;
       try {
-        if (localStorage.getItem("stop_ftue_game_help_seen") === "1") {
-          ftueGameHelpShownInPageSession = true;
-          return false;
-        }
-      } catch {
+        guideWasSeen = localStorage.getItem("stop_ftue_game_help_seen") === "1";
+      } catch {}
+      // Check sessionStorage independently: localStorage may be readable but
+      // unwritable, in which case the previous display was saved only per-tab.
+      if (!guideWasSeen) {
         try {
-          if (sessionStorage.getItem("stop_ftue_game_help_seen") === "1") {
-            ftueGameHelpShownInPageSession = true;
-            return false;
-          }
+          guideWasSeen = sessionStorage.getItem("stop_ftue_game_help_seen") === "1";
         } catch {}
+      }
+      if (guideWasSeen) {
+        ftueGameHelpShownInPageSession = true;
+        return false;
       }
       guideShownThisSessionRef.current = true;
       guideClaimTokenRef.current = claimToken;
