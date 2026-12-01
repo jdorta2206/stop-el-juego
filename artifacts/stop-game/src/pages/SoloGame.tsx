@@ -275,6 +275,7 @@ export default function SoloGame() {
   // (after recording the game) doesn't change the rules of the round.
   const [tutorialActive, setTutorialActive] = useState(isTutorial);
   const ftueStillActiveForResultsRef = useRef(isTutorial);
+  const tutorialAiOriginalsRef = useRef<{ results: Record<string, { response: string; score: number }>; aiTotalScore: number } | null>(null);
 
   // A skip from another tab updates useFTUE through the storage event.
   // Remove the per-game tutorial handicap immediately when that happens.
@@ -1198,10 +1199,21 @@ export default function SoloGame() {
       // Keep the in-memory state if browser storage is unavailable.
     }
     ftueStillActiveForResultsRef.current = ftueStillActive;
+    tutorialAiOriginalsRef.current = null;
     if (ftueStillActive && apiData) {
       const data = apiData as {
         results?: Record<string, { ai?: { response?: string; score?: number } }>;
         aiTotalScore?: number;
+      };
+      // Preserve the original validation payload in case a skip arrives
+      // from another tab before the RESULTS effect consumes this round.
+      tutorialAiOriginalsRef.current = {
+        results: Object.fromEntries(
+          Object.entries(data.results ?? {}).flatMap(([cat, value]) =>
+            value.ai ? [[cat, { response: value.ai.response ?? "", score: value.ai.score ?? 0 }]] : []
+          )
+        ),
+        aiTotalScore: data.aiTotalScore ?? 0,
       };
       let removed = 0;
       Object.keys(data.results ?? {}).forEach((cat) => {
@@ -1288,6 +1300,28 @@ export default function SoloGame() {
     if (gameState === "RESULTS" && results) {
       // Guard: only apply round scores once per round, never on re-renders
       if (resultsAppliedRef.current) return;
+
+      // A cross-tab skip may arrive after the handicap was applied but
+      // before this effect consumes the results. Restore the raw AI scores.
+      let tutorialWasSkipped = false;
+      try {
+        tutorialWasSkipped = localStorage.getItem("stop_ftue_done") === "1";
+      } catch {
+        // Keep the in-memory state when browser storage is unavailable.
+      }
+      if (tutorialWasSkipped && tutorialAiOriginalsRef.current) {
+        const original = tutorialAiOriginalsRef.current;
+        for (const [cat, ai] of Object.entries(original.results)) {
+          const target = results.results?.[cat]?.ai;
+          if (target) {
+            target.response = ai.response;
+            target.score = ai.score;
+          }
+        }
+        results.aiTotalScore = original.aiTotalScore;
+        ftueStillActiveForResultsRef.current = false;
+      }
+      tutorialAiOriginalsRef.current = null;
       resultsAppliedRef.current = true;
 
       // Void word scores for categories where the player was caught bluffing
