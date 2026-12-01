@@ -806,6 +806,8 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
   td:not(:first-child), th:not(:first-child) { text-align:right; }
   .foot { margin-top:24px; color:#5f6c7b; font-size:.78rem; }
   a.btn { display:inline-block; margin-top:8px; color:#4ade80; text-decoration:none; border:1px solid #2c6b45; padding:6px 14px; border-radius:8px; }
+  .quick-links { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 22px; }
+  .quick-links a.btn { margin:0; min-height:44px; display:inline-flex; align-items:center; }
 @media(max-width:600px){
   body{padding-left:12px;padding-right:12px}
   .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -820,6 +822,10 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
 </head><body>
   <h1>📊 STOP Control</h1>
   <div class="sub">Panel privado · datos en tiempo real · ${esc(now)}</div>
+  <nav class="quick-links" aria-label="Accesos rápidos">
+    <a class="btn" href="/test/health">🛡️ Salud operativa</a>
+    <a class="btn" href="/test/analytics">📡 Análisis detallado</a>
+  </nav>
 
   <h2>Hoy</h2>
   <div class="cards">
@@ -970,7 +976,7 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
   <table><thead><tr><th>Jugador</th><th>Evento</th><th>Plataforma</th><th>Veces</th><th>Último evento</th></tr></thead>
   <tbody>${adViewerRows || '<tr><td colspan="5">Sin eventos de publicidad.</td></tr>'}</tbody></table>
 
-  <a class="btn" href="/test/analytics">📡 Abrir análisis detallado</a>\n  <a class="btn" href="/test/health">🛡️ Salud operativa</a>
+
 
   <h2>🔔 Estado de notificaciones push</h2>
   <div class="cards">
