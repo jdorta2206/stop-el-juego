@@ -3,156 +3,153 @@ import type { BlogPost } from "../types";
 const post: BlogPost = {
   slug: "como-organizar-torneo-stop",
   title: "Cómo organizar un torneo de STOP en clase, oficina o cumpleaños",
-  description: "Guía paso a paso para organizar un torneo de STOP de cualquier tamaño: formato, brackets, puntuación, premios, gestión del tiempo y errores que evitar.",
+  description: "Guía práctica para organizar un torneo de STOP: formatos, emparejamientos, reglas, puntuación, calendario y premios según el tiempo disponible.",
   keywords: ["torneo STOP", "competición STOP", "campeonato Scattergories", "organizar juego STOP grupo", "STOP en clase", "STOP en empresa"],
   publishedAt: "2026-05-10",
   author: "Equipo STOP",
   category: "Eventos y grupos",
   readMinutes: 8,
   content: `
-Organizar un **torneo de STOP** es una forma genial de animar una clase, una oficina, un cumpleaños o un evento social. Es **fácil de explicar**, **divertido para todos los niveles** y **no requiere casi material**.
+Organizar un **torneo de STOP** es una forma sencilla de animar una clase, una oficina, un cumpleaños o una reunión. Se necesita poco material y las reglas se pueden adaptar a la edad y experiencia del grupo.
 
-Pero si quieres que salga bien y no se convierta en un caos, hay que **planificarlo con cabeza**. Esta guía te lleva paso a paso.
+La clave para que funcione es elegir un formato que encaje con el número de participantes y el tiempo disponible. No es lo mismo una competición en la que todos juegan a la vez que una liga en la que cada pareja se enfrenta por separado.
 
-## Paso 1: Decidir el formato del torneo
+## Paso 1: elegir el formato
 
-Según cuántos participantes tengas, elige uno de estos 3 formatos:
+### 🥇 Clasificación por puntos (ideal para grupos y eventos breves)
 
-### 🥇 Formato "Liga" (4-8 jugadores)
+Todos los participantes juegan las mismas rondas al mismo tiempo. Cada persona suma sus puntos y se publica una clasificación general.
 
-Todos contra todos. Cada jugador juega contra los demás en partidas de 5 rondas. Suma puntos totales y gana quien más tenga al final.
+- **Ventajas:** nadie queda eliminado al principio y no hace falta organizar muchos enfrentamientos.
+- **A tener en cuenta:** todos deben usar las mismas categorías, letras, tiempos y reglas de puntuación.
+- **Ideal para:** clases, oficinas, cumpleaños y grupos numerosos.
 
-- **Pros:** justo, todos juegan mucho.
-- **Contras:** lleva tiempo (con 8 jugadores son 28 partidas).
-- **Ideal para:** equipos pequeños, sobremesas largas.
+### 🥈 Liga todos contra todos
 
-### 🥈 Formato "Eliminación directa" (8-32 jugadores)
+Cada participante o equipo se enfrenta una vez a cada uno de los demás. En una liga individual de una sola vuelta, el número de enfrentamientos es **n × (n − 1) ÷ 2**.
 
-Bracket de eliminación: 1 contra 1, el ganador pasa, el perdedor se va.
+- **Ventajas:** permite comparar a todos bajo el mismo formato.
+- **Inconvenientes:** el número de partidas crece muy deprisa.
+- **Ejemplos:** 8 participantes generan 28 enfrentamientos; 16 generan 120; 32 generan 496.
+- **Ideal para:** grupos pequeños con bastante tiempo o cuando se pueden jugar muchos enfrentamientos en paralelo.
 
-- **Pros:** rápido, emocionante (cada partida importa).
-- **Contras:** la mitad de los jugadores juega solo una partida.
-- **Ideal para:** clases, oficinas grandes, eventos.
+### 🥉 Eliminación directa
 
-### 🥉 Formato "Suizo" (16-100 jugadores)
+Quien pierde un enfrentamiento queda eliminado y quien gana pasa a la siguiente ronda.
 
-Como el ajedrez competitivo: cada ronda emparejas a jugadores con puntuación similar. Tras 5-7 rondas, los 4 mejores van a una **semifinal** y **final**.
+- **Ventajas:** estructura sencilla y final emocionante.
+- **Inconvenientes:** algunos participantes pueden jugar una sola partida; conviene añadir una actividad paralela o una ronda de consolación.
+- **Número de enfrentamientos:** en un cuadro completo sin repescas se necesitan n − 1 partidas para obtener un ganador (por ejemplo, 7 con 8 participantes y 15 con 16).
+- **Ideal para:** competiciones con rondas y horarios definidos.
 
-- **Pros:** escalable, justo, todos juegan todas las rondas.
-- **Contras:** requiere bracket y software (o Excel) para emparejar.
-- **Ideal para:** torneos grandes, eventos formales.
+### Formato suizo
 
-> 💡 **Truco:** para cumpleaños familiares o pequeños eventos, **el formato Liga es siempre el más divertido**. Para algo formal, ve a Suizo.
+Se disputan varias rondas y, en cada una, se empareja a participantes con resultados parecidos. No todos se enfrentan entre sí. Es útil para grupos grandes, pero exige llevar correctamente la clasificación y evitar emparejamientos repetidos.
 
-## Paso 2: Definir reglas y categorías
+## Paso 2: acordar las reglas antes de empezar
 
-Antes del torneo, **fija las reglas por escrito** y compártelas con los participantes:
+Deja las reglas por escrito y explícalas antes de la primera ronda:
 
-- **Número de rondas por partida** (recomendado: 10).
-- **Categorías** (recomendado: 8, con 2 "fáciles", 4 "medias", 2 "difíciles" — ver [50 categorías originales](/blog/categorias-originales-stop)).
-- **Tiempo por ronda** (recomendado: 60-90 segundos).
-- **Puntuación** (10/5/0 estándar).
-- **Letras excluidas** (Ñ, K, W, X, Y se pueden excluir si quieres torneo rápido — o incluirlas para hacerlo más reñido).
-- **Validación** (un juez, votación, o app que valide automáticamente).
+- **Número de rondas:** decide cuántas letras o partidas se jugarán.
+- **Categorías:** elige categorías adecuadas para la edad y conocimientos del grupo. Puedes inspirarte en [50 categorías originales para STOP](/blog/categorias-originales-stop).
+- **Tiempo por ronda:** fija un límite y utiliza el mismo para todos.
+- **Puntuación:** por ejemplo, 10 puntos por respuesta válida no repetida, 5 si se repite y 0 si está vacía o no se acepta. Explica cualquier variante.
+- **Letras:** indica cuáles entran en el sorteo y cuáles se excluyen.
+- **Palabras dudosas:** acuerda de antemano qué diccionario o fuente se consultará y quién resolverá las impugnaciones.
+- **Desempates:** establece si habrá una ronda adicional o algún criterio previamente anunciado.
 
-## Paso 3: Material necesario
+No existe una única configuración obligatoria: lo importante es que todos conozcan las mismas reglas y que no se cambien a mitad del torneo.
 
-Para un torneo presencial necesitas:
+## Paso 3: preparar el material
 
-- **Hojas pre-impresas** con la tabla de categorías y rondas (te ahorras tiempo).
-- **Bolígrafos** para todos.
-- **Cronómetro** visible para todos.
-- **Pizarra o pantalla** para anotar puntuaciones.
-- **Diccionario** o **móvil con DRAE** para resolver impugnaciones.
+Para un torneo presencial puede bastar con:
 
-Para torneo online:
+- Hojas o tablas para anotar respuestas y puntuaciones.
+- Bolígrafos para todos.
+- Un cronómetro visible.
+- Una pizarra o pantalla para la clasificación.
+- Un diccionario o una fuente de consulta acordada para resolver dudas.
 
-- **App de STOP** (recomendamos [STOP online](/) que soporta salas privadas).
-- **Chat o videollamada** para coordinar entre rondas.
-- **Spreadsheet compartido** (Google Sheets) para llevar puntuaciones.
+Si se juega online, comprueba antes del evento qué funciones ofrece la herramienta elegida y cómo se incorporarán los participantes. No des por hecho que hay salas privadas, clasificación automática o validación de palabras: verifica esas opciones en la versión que vayáis a utilizar. También puedes coordinar las rondas por videollamada y llevar los resultados en una hoja compartida.
 
-## Paso 4: Programar el calendario
+## Paso 4: calcular el calendario de forma realista
 
-Calcula tiempos reales:
+No asignes una duración total sin contar las partidas, las mesas que pueden funcionar a la vez y las pausas.
 
-| Actividad | Duración |
-|---|---|
-| Explicar reglas | 5-10 min |
-| Cada ronda (60s + lectura + puntuación) | 3-4 min |
-| Cada partida de 10 rondas | 35-45 min |
-| Pausa entre partidas | 5-10 min |
-| Ceremonia final + premios | 10-15 min |
+Para estimar el tiempo, calcula:
 
-**Ejemplo torneo de 8 personas, formato liga, 28 partidas:** unas **18-20 horas** (¡demasiado!). Reduce a partidas de 5 rondas o usa eliminación directa.
+1. Cuántas rondas jugará cada participante.
+2. Cuánto dura cada ronda, incluida la lectura y la puntuación.
+3. Cuántas partidas o mesas pueden desarrollarse simultáneamente.
+4. El tiempo para explicar las reglas, resolver dudas, actualizar resultados y entregar premios.
 
-**Ejemplo torneo de 16 personas, eliminación directa, 15 partidas:** unas **9-10 horas**. Sigue siendo mucho. Considera reducir a 6 rondas por partida.
+En una liga todos contra todos, calcula primero los enfrentamientos con la fórmula **n × (n − 1) ÷ 2**. Después estima cuánto dura una partida y divide el trabajo entre las mesas que realmente puedan jugar en paralelo. Si todos juegan una partida detrás de otra en una sola mesa, el torneo será mucho más largo que si se reparten en varias mesas.
 
-> 🟨 **Verdad incómoda:** los torneos largos cansan. Para eventos de 2-3 horas, lo realista es 6-12 participantes, partidas de 5 rondas, formato liga corto.
+En eliminación directa, calcula **n − 1 enfrentamientos** para un cuadro completo y ten en cuenta las rondas simultáneas y los descansos. En clasificación por puntos, todos pueden jugar cada ronda a la vez, por lo que suele ser más fácil ajustarse a un horario breve.
 
-## Paso 5: Premios
+**Consejo:** si solo tienes una hora, elige una clasificación por puntos con todos jugando simultáneamente y un número limitado de rondas. No prometas que una liga completa cabe en ese tiempo sin haber calculado antes sus enfrentamientos.
 
-Los premios no tienen que ser caros, pero sí **memorables**:
+## Paso 5: elegir premios
 
-- **🥇 Oro:** un buen regalo (tarjeta regalo, libro, comida especial).
-- **🥈 Plata:** algo simbólico (medalla, taza).
-- **🥉 Bronce:** premio de consolación.
-- **🃏 Premio especial:** "Mejor palabra rara", "Más STOPs gritados", "Más original".
+Los premios pueden ser simbólicos. Algunas ideas:
 
-Esto último (premios especiales) es **clave** para que los que pierden temprano no se aburran. Todos pueden ganar algo.
+- **Primer puesto:** medalla, diploma o pequeño regalo.
+- **Segundo y tercer puesto:** reconocimiento o premio sencillo.
+- **Premios especiales:** palabra más original, mejor recuperación o espíritu deportivo.
 
-## Paso 6: Gestionar las discusiones
+Los premios adicionales ayudan a mantener la participación, incluso entre quienes no encabezan la clasificación.
 
-Las **impugnaciones** son la mayor fuente de problemas en torneos. Protocolo recomendado:
+## Paso 6: gestionar las impugnaciones
 
-1. **Si alguien duda de una palabra**, dice "**Impugno**".
-2. **El árbitro consulta el diccionario** o pide al resto que vote.
-3. **Decisión rápida (30 segundos máximo)**, sin debate prolongado.
-4. **La decisión del árbitro es definitiva.** No se vuelve sobre ello.
+Para evitar discusiones interminables, utiliza un procedimiento claro:
 
-> 💡 **Para evitar el 80% de impugnaciones**, anuncia las reglas al inicio: "vale el DRAE", "no valen siglas", "los plurales sí cuentan", etc.
+1. La persona que cuestiona una respuesta la señala al terminar la ronda.
+2. El árbitro consulta la fuente acordada o aplica el criterio de aceptación anunciado.
+3. Se comunica la decisión y se actualiza la puntuación.
+4. Si hay empate, se aplica el desempate previsto en las reglas.
 
-## Paso 7: Crear ambiente
+No hay una cifra universal que permita afirmar que explicar las reglas reduce las impugnaciones en un porcentaje concreto. Aun así, acordar antes las fuentes, los plurales, los nombres propios, las variantes regionales y las siglas evita muchas discrepancias.
 
-Un torneo es **más que un juego**. Para hacerlo memorable:
+## Paso 7: crear ambiente
 
-- **Música ambiental** entre rondas (no durante: distrae).
-- **Snacks y bebidas** disponibles.
-- **Comentarista improvisado** (alguien que vaya narrando "¡y Juan vuelve a sacar STOP en segundo lugar!").
-- **Fotos** del podio final.
+Un torneo es más que una clasificación. Para que sea una experiencia agradable:
 
-## Errores comunes que matan torneos
+- Pon música durante los descansos, sin dificultar la concentración.
+- Prepara agua y algo para picar.
+- Anuncia los resultados entre rondas.
+- Haz una foto del podio final, con permiso de las personas participantes.
+- Mantén una actividad alternativa para quienes queden eliminados pronto.
 
-1. **Demasiados participantes para el formato elegido.** 32 personas en liga = 8 horas de juego.
-2. **Categorías muy difíciles** desde la primera ronda. La gente se frustra y se va.
-3. **Sin árbitro claro.** Cada impugnación se convierte en debate de 10 minutos.
-4. **No medir el tiempo.** Sin cronómetro, las rondas se eternizan.
-5. **Letras imposibles seguidas.** Si caen K, W, X en las 3 primeras rondas, el torneo arranca mal.
+## Errores habituales que conviene evitar
 
-## Plantilla rápida: torneo de oficina (1 hora)
+1. **Elegir una liga demasiado grande:** 32 participantes suponen 496 enfrentamientos si cada pareja juega una vez.
+2. **Calcular el horario sin contar las mesas:** jugar en paralelo cambia mucho la duración total.
+3. **Cambiar las reglas durante la competición:** acuerda puntuación, letras y criterios de validez antes de empezar.
+4. **No designar quién resuelve las dudas:** las impugnaciones pueden alargar cada ronda.
+5. **No prever descansos:** especialmente en eventos largos o con menores.
 
-Aquí una plantilla concreta para un **torneo express en oficina**:
+## Plantilla: torneo breve de oficina o clase
 
-- **Participantes:** 6-8
-- **Formato:** Liga rápida, todos contra todos (1 partida cada uno contra cada uno)
-- **Partidas:** 5 rondas cada una
-- **Categorías:** Nombre, Animal, Comida, Ciudad, Marca
-- **Tiempo por ronda:** 45 segundos
-- **Letras:** del sorteo, excluyendo Ñ
-- **Duración total:** 50-60 minutos
-- **Premio:** café/desayuno gratis al ganador
+Para un evento de aproximadamente una hora, una opción sencilla es:
 
-Fácil, divertido, sin estrés.
+- **Participantes:** el grupo completo, organizado en mesas si hace falta.
+- **Formato:** clasificación individual por puntos; todos juegan las mismas rondas simultáneamente.
+- **Rondas:** elige un número que permita explicar, jugar y corregir dentro del horario.
+- **Categorías:** Nombre, Animal, Comida, Ciudad y Objeto.
+- **Tiempo por ronda:** fija el límite antes de comenzar.
+- **Puntuación:** utiliza una tabla común y explica cómo se resuelven las respuestas repetidas o dudosas.
+- **Final:** suma los puntos y aplica el desempate anunciado si fuera necesario.
 
-## Plantilla: cumpleaños familiar (2 horas)
+Esta modalidad no es una liga todos contra todos: cada persona compite por su puntuación total en las mismas rondas. Esa diferencia permite organizar un evento breve sin multiplicar los enfrentamientos.
 
-- **Participantes:** 8-12 (mezclando edades 8-70 años)
-- **Formato:** Eliminación directa
-- **Partidas:** 6 rondas
-- **Categorías:** Nombre, Animal, Color, Fruta, País, Cosa, Marca, Famoso (8 fáciles)
-- **Tiempo por ronda:** 90 segundos (más generoso para los mayores)
-- **Letras:** todas excepto Ñ, X, W
-- **Duración total:** 2 horas
-- **Premios:** medalla casera + dulce para el ganador
+## Plantilla: cumpleaños familiar
+
+- **Participantes:** adapta las mesas y categorías a las edades del grupo.
+- **Formato:** clasificación por puntos o equipos mixtos.
+- **Rondas:** pocas rondas al principio; añade otra solo si el horario lo permite.
+- **Categorías:** combina categorías fáciles y otras algo más retadoras.
+- **Tiempo:** concede margen suficiente a los participantes más pequeños.
+- **Premios:** diploma, medalla casera o un detalle para el equipo ganador.
 
 ---
 
@@ -163,7 +160,7 @@ Sigue explorando:
 - [Estrategias avanzadas para ganar](/blog/estrategias-avanzadas-stop)
 - [Cómo jugar al STOP: reglas completas](/blog/como-jugar-stop-reglas-completas)
 
-¿Vas a organizar un torneo? Usa [STOP online](/) con salas privadas para coordinar a tus jugadores y validar palabras automáticamente — te ahorras 2 horas de discusiones.
+Antes del torneo, revisa las funciones reales de la versión de STOP online que vayas a utilizar y acuerda cómo se comunicarán las rondas y los resultados.
 `,
 };
 
