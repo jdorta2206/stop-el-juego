@@ -16,7 +16,7 @@ Esta guía recoge las palabras con Z más útiles por categoría para STOP.
 
 ## La Z en español
 
-La Z es una letra normal en español, pero **no se usa antes de E o I** (excepto en préstamos: zen, zigzag…). Por eso muchas palabras con Z suenan "exóticas".
+En español, la Z aparece normalmente ante A, O y U, y también al final de sílaba o palabra. Puede aparecer ante E o I en algunas voces, como **zen** y **zigzag**; por eso es incorrecto afirmar que nunca se escribe en esas posiciones.
 
 ## Nombres de persona con Z
 
@@ -43,9 +43,7 @@ La Z es una letra normal en español, pero **no se usa antes de E o I** (excepto
 
 ## Colores con Z
 
-- **Zafiro** (azul intenso)
-
-Muy pocos colores empiezan por Z. Si no es zafiro, mejor en blanco.
+No hay un nombre de color común y seguro que empiece por Z en español. **Zafiro** nombra una piedra preciosa, no el color en sí; es mejor dejar esta categoría en blanco.
 
 ## Países con Z
 
@@ -57,7 +55,7 @@ Muy pocos colores empiezan por Z. Si no es zafiro, mejor en blanco.
 ## Ciudades con Z
 
 - **Zaragoza** (España)
-- **Zurich** (Suiza)
+- **Zúrich** (Suiza; grafía española de la ciudad)
 - **Zamora** (España o Ecuador)
 - **Zonguldak** (Turquía)
 - **Zacatecas** (México)
@@ -76,20 +74,19 @@ Muy pocos colores empiezan por Z. Si no es zafiro, mejor en blanco.
 - **Zapato**
 - **Zapatilla**
 - **Zíper / Cremallera** (depende del país)
-- **Zumbador**
+- **Zumbador** (dispositivo que produce un zumbido)
 - **Zócalo**
 - **Zapallo** (en cocina)
 
 ## Deportes con Z
 
-- **Zumba** (clase deportiva muy popular)
-- **Zen** (meditación, no exactamente deporte)
+- **Zumba** (actividad o disciplina de ejercicio físico; aceptadla solo si vuestra categoría incluye actividades de fitness).
 
 ## Profesiones con Z
 
 - **Zapatero** (la apuesta segura)
 - **Zoólogo** (científico de animales)
-- **Zumbador** (poco usado)
+
 
 ## Marcas con Z
 
@@ -126,7 +123,6 @@ Estos son nombres comerciales; incluidlos solo si las reglas de vuestra partida 
 |---|---|
 | Nombre | Zoé |
 | Animal | Zorro |
-| Color | Zafiro |
 | País | Zimbabue |
 | Ciudad | Zaragoza |
 | Comida | Zanahoria |
