@@ -2077,7 +2077,7 @@ export default function Room() {
                       setSpyLoading(false);
                     }
                   }}
-                  className={`w-full py-2 rounded-full text-sm font-bold border-2 transition-all ${
+                  className={`w-full py-2 rounded-full whitespace-nowrap text-xs sm:text-sm font-bold border-2 transition-all ${
                     spyUsesLeft <= 0
                       ? "bg-black/40 border-white/10 text-white/40 cursor-not-allowed"
                       : spyLimit > 1
