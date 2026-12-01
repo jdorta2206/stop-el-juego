@@ -42,7 +42,7 @@ La tabla muestra equivalencias de vocabulario, no una resolución automática de
 
 | Nombre habitual en España | Otros usos o variantes | Qué conviene comprobar |
 |---|---|---|
-| Loro | Cotorra, perico | Que la palabra identifique un animal y no otra acepción. |
+| Loro | Cotorra, perico | Son nombres relacionados con aves de la familia de los psitácidos, pero no siempre designan el mismo tipo de ave; comprueba la especie o acepción concreta. |
 | Caballo | Pingo en algunos usos regionales | El significado y el registro de la palabra. |
 | Mariposa | Mariposa | En este caso el nombre es ampliamente compartido. |
 
@@ -55,7 +55,7 @@ No confundas una palabra que suena regional con una palabra que pertenece a otra
 | Coche | Auto, carro | Denominaciones habituales en distintos países. |
 | Móvil | Celular | Diferencia regional de uso. |
 | Ordenador | Computadora | Diferencia regional de uso. |
-| Bolígrafo | Birome, pluma | El significado puede variar según el país y el contexto. |
+| Bolígrafo | Birome | «Birome» es una denominación regional del bolígrafo. «Pluma» puede referirse a una pluma estilográfica u otro instrumento de escritura, así que no siempre es equivalente. |
 | Jersey | Suéter, chompa | Conviene comprobar la acepción regional. |
 | Falda | Pollera | Uso regional. |
 | Piscina | Pileta, alberca | El uso depende de la zona. |
@@ -76,10 +76,10 @@ Comprueba siempre que la palabra corresponda a la categoría concreta que aparec
 |---|---|---|
 | Zumo | Jugo | Denominaciones regionales de bebidas de fruta. |
 | Bocadillo | Sándwich, torta | El significado de «torta» cambia mucho según el país. |
-| Refresco | Gaseosa, soda | El uso varía por región. |
-| Caña | Chela | Son voces coloquiales y su significado depende del contexto. |
+| Refresco | Gaseosa, soda | «Gaseosa» suele designar una bebida carbonatada en varios países; «soda» puede significar refresco o agua carbonatada según la región. No son equivalencias universales. |
+| Cerveza | Chela (coloquial, en varios países) | «Chela» es una voz coloquial para cerveza en algunos países. «Caña» puede referirse a una medida o servicio de cerveza en España y tiene otros significados regionales; no es un sinónimo general de «chela». |
 
-Una equivalencia aproximada no garantiza que dos palabras sean intercambiables en todos los contextos. Si hay desacuerdo, consultad una fuente y aplicad el criterio pactado.
+Estas columnas reúnen palabras relacionadas o usos regionales, no siempre sinónimos exactos. Una equivalencia aproximada no garantiza que dos palabras sean intercambiables en todos los contextos. Si hay desacuerdo, consultad una fuente y aplicad el criterio pactado.
 
 ## Regionalismos, nombres propios y marcas no son lo mismo
 
