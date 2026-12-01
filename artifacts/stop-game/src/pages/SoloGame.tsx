@@ -1207,12 +1207,17 @@ export default function SoloGame() {
       };
       // Preserve the original validation payload in case a skip arrives
       // from another tab before the RESULTS effect consumes this round.
+      const originalAiResults: Record<string, { response: string; score: number }> = {};
+      Object.entries(data.results ?? {}).forEach(([cat, value]) => {
+        if (value.ai) {
+          originalAiResults[cat] = {
+            response: value.ai.response ?? "",
+            score: value.ai.score ?? 0,
+          };
+        }
+      });
       tutorialAiOriginalsRef.current = {
-        results: Object.fromEntries(
-          Object.entries(data.results ?? {}).flatMap(([cat, value]) =>
-            value.ai ? [[cat, { response: value.ai.response ?? "", score: value.ai.score ?? 0 }]] : []
-          )
-        ),
+        results: originalAiResults,
         aiTotalScore: data.aiTotalScore ?? 0,
       };
       let removed = 0;
