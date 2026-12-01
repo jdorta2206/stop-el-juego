@@ -303,7 +303,7 @@ export default function SoloGame() {
   }, [premiumLoading]);
 
   const premiumGuideStatusUnknown = premiumLoading && premiumGuideWaitExpired;
-  const showRewardHelp = isPremium || !REWARDED_ADS_DISABLED || premiumLoading;
+  const showRewardHelp = isPremium || !REWARDED_ADS_DISABLED;
   const inGameHelpSteps: HelpStep[] = [
     {
       title: lang === "en" ? "Write your answers" : lang === "pt" ? "Escreve as tuas respostas" : lang === "fr" ? "Écris tes réponses" : "Escribe tus respuestas",
