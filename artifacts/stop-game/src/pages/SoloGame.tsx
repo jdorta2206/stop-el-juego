@@ -153,7 +153,7 @@ async function claimFtueGuideInIndexedDb(token: string): Promise<FtueGuideClaimS
   });
 }
 
-async function markFtueGuideShownInIndexedDb(token: string): Promise<void> {
+async function markFtueGuideShownInIndexedDb(token?: string): Promise<void> {
   const db = await openFtueGuideDatabase();
   if (!db) return;
   await new Promise<void>((resolve) => {
@@ -163,7 +163,11 @@ async function markFtueGuideShownInIndexedDb(token: string): Promise<void> {
       const request = store.get("game-help");
       request.onsuccess = () => {
         const current = request.result as { token?: string } | undefined;
-        if (current?.token === token) store.put({ status: "shown", token, expiresAt: 0 }, "game-help");
+        // A manually opened guide is also proof that onboarding was shown.
+        // Mark it durably even if an automatic claim is racing in another tab.
+        if (!token || current?.token === token) {
+          store.put({ status: "shown", token: token ?? current?.token ?? "manual", expiresAt: 0 }, "game-help");
+        }
       };
       transaction.oncomplete = () => { db.close(); resolve(); };
       transaction.onerror = transaction.onabort = () => { db.close(); resolve(); };
@@ -496,10 +500,8 @@ export default function SoloGame() {
     try { localStorage.setItem("stop_ftue_game_help_seen", "1"); }
     catch { try { sessionStorage.setItem("stop_ftue_game_help_seen", "1"); } catch {} }
     const claimToken = guideClaimTokenRef.current;
-    if (claimToken) {
-      void markFtueGuideShownInIndexedDb(claimToken);
-      fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
-    }
+    void markFtueGuideShownInIndexedDb(claimToken ?? undefined);
+    fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
     return () => { helpGuideOpenRef.current = false; };
   }, [showInGameHelp]);
   const dailyLetter = urlParams.get("letter") || "";
