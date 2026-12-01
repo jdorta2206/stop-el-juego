@@ -373,8 +373,9 @@ export default function SoloGame() {
     const startBroadcastFallback = (token: string) => {
       if (cancelled) return;
       if (typeof BroadcastChannel === "undefined") {
-        // IndexedDB has already provided the cross-tab claim where available.
-        showGuide(token);
+        // With neither IndexedDB nor BroadcastChannel there is no safe way to
+        // coordinate tabs. Keep automatic onboarding closed rather than show
+        // duplicate guides; the manual "How to play?" entry point remains.
         return;
       }
       const claims = new Set([token]);
@@ -412,9 +413,8 @@ export default function SoloGame() {
       } catch {
         fallbackHelpChannelRef.current?.close();
         fallbackHelpChannelRef.current = null;
-        // If BroadcastChannel cannot be created, do not silently suppress
-        // onboarding. Show the guide in this tab as the final fallback.
-        showGuide(token);
+        // Without a working cross-tab channel, automatic display could race
+        // another tab. The player can still open the guide manually.
       }
     };
 
