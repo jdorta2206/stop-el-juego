@@ -288,21 +288,9 @@ export default function SoloGame() {
   const pendingHelpOpenRef = useRef(false);
   const fallbackHelpChannelRef = useRef<BroadcastChannel | null>(null);
   const guideClaimTokenRef = useRef<string | null>(null);
-  const [premiumGuideWaitExpired, setPremiumGuideWaitExpired] = useState(false);
-
-  // Premium restoration/status can hang on a slow billing provider. Do not let
-  // that dependency block onboarding forever; after 6s show neutral guidance.
-  useEffect(() => {
-    if (!premiumLoading) {
-      setPremiumGuideWaitExpired(false);
-      return;
-    }
-    setPremiumGuideWaitExpired(false);
-    const timeout = setTimeout(() => setPremiumGuideWaitExpired(true), 6000);
-    return () => clearTimeout(timeout);
-  }, [premiumLoading]);
-
-  const premiumGuideStatusUnknown = premiumLoading && premiumGuideWaitExpired;
+  // Do not make first-game guidance wait for billing restoration: that would
+  // consume the player's round time before the explanation appears.
+  const premiumGuideStatusUnknown = premiumLoading;
   const showRewardHelp = isPremium || !REWARDED_ADS_DISABLED;
   const inGameHelpSteps: HelpStep[] = [
     {
@@ -333,12 +321,6 @@ export default function SoloGame() {
   // Keep the guide's steps fixed for the whole time it is open. Premium
   // status and one-use controls can resolve/change while the round is running.
   const openInGameHelp = () => {
-    // Defer a manual request until Premium status is known so no available
-    // controls are omitted from the guide.
-    if (premiumLoading && !premiumGuideWaitExpired) {
-      pendingHelpOpenRef.current = true;
-      return;
-    }
     pendingHelpOpenRef.current = false;
     helpGuideOpenRef.current = true;
     setTutorialHelpStep(0);
@@ -352,13 +334,13 @@ export default function SoloGame() {
   };
 
   useEffect(() => {
-    if ((premiumLoading && !premiumGuideWaitExpired) || gameState !== "PLAYING" || !pendingHelpOpenRef.current) return;
+    if (gameState !== "PLAYING" || !pendingHelpOpenRef.current) return;
     pendingHelpOpenRef.current = false;
     helpGuideOpenRef.current = true;
     setTutorialHelpStep(0);
     setActiveHelpSteps(inGameHelpSteps);
     setShowInGameHelp(true);
-  }, [premiumLoading, premiumGuideWaitExpired, gameState, isPremium, rewardedUsed, hintUsed, adsBlocked, lang]);
+  }, [gameState, isPremium, rewardedUsed, hintUsed, adsBlocked, lang]);
 
   useEffect(() => {
     if (gameState !== "PLAYING") {
@@ -374,7 +356,7 @@ export default function SoloGame() {
   // An IndexedDB read/write transaction elects one tab atomically. The shown
   // marker remains durable after that tab closes or the game component unmounts.
   useEffect(() => {
-    if (gameState !== "PLAYING" || !isTutorial || (premiumLoading && !premiumGuideWaitExpired)) return;
+    if (gameState !== "PLAYING" || !isTutorial) return;
     let cancelled = false;
     let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
     const showGuide = (claimToken: string) => {
@@ -486,7 +468,7 @@ export default function SoloGame() {
     };
   // Wait for Premium verification before capturing the available guide steps.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gameState, isTutorial, premiumLoading, premiumGuideWaitExpired]);
+  }, [gameState, isTutorial, premiumLoading, isPremium, rewardedUsed, hintUsed, adsBlocked, lang]);
 
   useEffect(() => () => {
     fallbackHelpChannelRef.current?.close();
