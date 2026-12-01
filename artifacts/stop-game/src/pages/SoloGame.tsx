@@ -1005,7 +1005,9 @@ export default function SoloGame() {
     }
 
     timerRef.current = setInterval(() => {
-      if (gameTimerPausedRef.current || helpGuideOpenRef.current || isGameTimerPaused()) return;
+      // Help is an overlay, not a pause control: ranked solo scores must remain
+      // time-bounded even while the player reads the guide.
+      if (gameTimerPausedRef.current || isGameTimerPaused()) return;
       setTimeLeft(prev => {
         if (prev <= 1) {
           // Clear the interval immediately (synchronously) so this branch never fires twice
@@ -1015,7 +1017,7 @@ export default function SoloGame() {
           }
           // Schedule handleStop outside the state-setter (safe async trigger)
           const finishWhenUnpaused = () => {
-            if (helpGuideOpenRef.current || gameTimerPausedRef.current || isGameTimerPaused()) {
+            if (gameTimerPausedRef.current || isGameTimerPaused()) {
               stopTimeoutRef.current = setTimeout(finishWhenUnpaused, 100);
               return;
             }
