@@ -36,19 +36,19 @@ Una palabra poco habitual no es automáticamente mejor. Antes de enviarla, compr
 
 Si tienes dudas sobre una palabra regional, extranjera, una marca o un nombre propio, recuerda que su aceptación puede depender de las reglas de la partida y del criterio de validación.
 
-## 4. Aprovecha el modo que estás jugando
+## 4. Adapta tu estrategia al modo de juego
 
-En el modo normal, cada ronda dispone de 60 segundos y una partida puede llegar a tres rondas. El modo rápido concentra la partida en una ronda de 30 segundos. El reto diario también utiliza una ronda; otros modos, como caos o aleatorio, modifican el ritmo o las condiciones.
+En las salas multijugador, los modos se llaman **Clásico**, **Blitz**, **Reto** y **Misterio**. Al crear una sala, la configuración actual establece tres rondas. En Clásico, cada ronda dura 60 segundos; en Blitz, cada ronda dura 30 segundos. Reto y Misterio tienen condiciones propias, así que lee las indicaciones que aparecen en la sala antes de empezar.
 
-Adapta tu estrategia:
-- **Normal:** mantén un ritmo constante y reserva unos segundos para revisar.
-- **Rápido:** responde primero a las categorías que reconoces con seguridad.
-- **Reto diario:** céntrate en completar bien la ronda del día.
-- **Caos o aleatorio:** lee con atención las condiciones especiales antes de responder.
+- **Clásico:** mantén un ritmo constante y reserva unos segundos para revisar.
+- **Blitz:** responde primero a las categorías que reconoces con seguridad; el tiempo por ronda es más corto.
+- **Reto y Misterio:** comprueba las condiciones de esa modalidad y adapta tu estrategia a ellas.
+
+El **Reto Diario** es una función distinta de la modalidad multijugador llamada Reto. Su desafío se determina por la fecha local y el idioma, por lo que no debes asumir que todos los jugadores del mundo ven siempre la misma combinación al mismo tiempo.
 
 ## 5. Usa las ayudas solo cuando te hagan falta
 
-Durante la partida pueden aparecer ayudas como pista, tiempo extra o duplicación, según las condiciones disponibles. También existe la opción Espía para consultar una respuesta; su uso tiene un coste de puntos y un límite por partida que depende de tu cuenta.
+Durante la partida pueden aparecer ayudas como pista, tiempo extra o duplicación, según el modo y las condiciones disponibles. También existe la opción Espía para consultar una respuesta; su uso tiene un coste de puntos y un límite de usos por ronda que depende de tu cuenta.
 
 No gastes una ayuda por impulso. Valora si puede resolver un bloqueo real o mejorar una respuesta que todavía estás preparando. Las opciones disponibles pueden variar según el modo y la cuenta.
 
