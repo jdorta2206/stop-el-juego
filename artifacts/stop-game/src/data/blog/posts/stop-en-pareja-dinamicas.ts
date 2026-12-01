@@ -142,7 +142,7 @@ A diferencia de muchos juegos de mesa (Monopoly, Catan, Risk) que son **brutales
 
 ¿Estáis lejos? [STOP online](/) permite crear **salas privadas con código**. Podéis compartir el código o el enlace de invitación que ofrece la sala y jugar en tiempo real desde distintos lugares.
 
-Si compartís a distancia muchos juegos así, también está nuestro **Reto Diario**, que genera una letra y cinco categorías a partir de la fecha local y del idioma seleccionado. Quienes jueguen con la misma fecha local y el mismo idioma reciben la misma combinación; por eso, el reto puede diferir entre zonas horarias o idiomas. Buena forma de "compartir un momento" aunque no podáis estar físicamente juntos.
+Si compartís a distancia muchos juegos así, también está nuestro **Reto Diario**, que genera una letra y varias categorías a partir de la fecha local y del idioma seleccionado. Quienes jueguen con la misma fecha local y el mismo idioma reciben la misma combinación; por eso, el reto puede diferir entre zonas horarias o idiomas. Buena forma de "compartir un momento" aunque no podáis estar físicamente juntos.
 
 ---
 
