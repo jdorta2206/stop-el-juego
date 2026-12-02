@@ -3,7 +3,7 @@ import type { BlogPost } from "../types";
 const post: BlogPost = {
   slug: "palabras-con-n-para-stop",
   title: "Palabras con Ñ para STOP: la letra imposible (sí, hay opciones)",
-  description: "La Ñ es la letra más temida de STOP en español. Pero existen palabras válidas: ñu, ñoqui, ñame, Ñoño, Núñez… Te damos la lista definitiva y cómo defenderla.",
+  description: "La Ñ es una de las letras más difíciles de STOP en español. Descubre ejemplos que empiezan realmente por Ñ, organizados por categorías, y cuándo pueden aceptarse en una partida.",
   keywords: ["palabras con Ñ", "palabras con Ñ para STOP", "nombres con Ñ", "animales con Ñ", "palabras con eñe", "letra Ñ STOP"],
   publishedAt: "2026-05-15",
   author: "Equipo STOP",
