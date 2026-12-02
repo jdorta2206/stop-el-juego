@@ -135,7 +135,7 @@ Hay marcas conocidas que empiezan por K. Son nombres comerciales, así que utili
 - **Kärcher** (limpieza)
 - **Knorr** (alimentación)
 - **Kleenex** (pañuelos)
-- **Krafft** (alimentación)
+- **Krafft** (productos para automoción, construcción e industria; [web oficial](https://www.krafft.es/))
 - **Krups** (electrodomésticos)
 
 > **Ejemplos:** "Kia" y "Kellogg's" son marcas; incluidlas solo si las normas de la partida permiten respuestas comerciales.
