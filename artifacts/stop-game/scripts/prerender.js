@@ -165,6 +165,27 @@ const staticPages = [
     ]),
   },
   {
+    route: "/eliminar-cuenta",
+    title: "Eliminar cuenta y datos de STOP El Juego",
+    description: "Información para solicitar la eliminación de tu cuenta y los datos asociados a STOP El Juego.",
+    body: pageBody("Eliminar cuenta y datos", "Si quieres solicitar la eliminación de tu cuenta y de los datos asociados, puedes enviar una solicitud al equipo de STOP mediante el formulario de esta página o por correo electrónico.", [
+      ["Cómo enviar la solicitud", "Indica el correo electrónico o nombre de usuario asociado a tu cuenta. El formulario prepara un mensaje en tu aplicación de correo; debes enviarlo para que el equipo reciba la solicitud."],
+      ["Si no se abre tu aplicación de correo", "Envía manualmente un mensaje a dorynex@stopjuegodepalabras.com con el asunto «Eliminar mis datos» e indica el correo electrónico o nombre de usuario con el que accedes al juego."],
+      ["Protege tus datos", "No incluyas contraseñas ni datos de pago en la solicitud. Para otras consultas, puedes utilizar la página de contacto."]
+    ]),
+  },
+  {
+    route: "/delete-account",
+    canonicalRoute: "/eliminar-cuenta",
+    title: "Eliminar cuenta y datos de STOP El Juego",
+    description: "Información para solicitar la eliminación de tu cuenta y los datos asociados a STOP El Juego.",
+    body: pageBody("Eliminar cuenta y datos", "Si quieres solicitar la eliminación de tu cuenta y de los datos asociados, puedes enviar una solicitud al equipo de STOP mediante el formulario de esta página o por correo electrónico.", [
+      ["Cómo enviar la solicitud", "Indica el correo electrónico o nombre de usuario asociado a tu cuenta. El formulario prepara un mensaje en tu aplicación de correo; debes enviarlo para que el equipo reciba la solicitud."],
+      ["Si no se abre tu aplicación de correo", "Envía manualmente un mensaje a dorynex@stopjuegodepalabras.com con el asunto «Eliminar mis datos» e indica el correo electrónico o nombre de usuario con el que accedes al juego."],
+      ["Protege tus datos", "No incluyas contraseñas ni datos de pago en la solicitud. Para otras consultas, puedes utilizar la página de contacto."]
+    ]),
+  },
+  {
     route: "/privacidad",
     title: "Política de privacidad de STOP El Juego",
     description: "Consulta qué datos trata STOP El Juego, cómo utiliza cookies y tecnologías publicitarias y cómo ejercer tus derechos.",
