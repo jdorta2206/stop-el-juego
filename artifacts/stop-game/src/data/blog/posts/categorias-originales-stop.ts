@@ -116,7 +116,7 @@ Una categoría personalizada puede admitir respuestas de distintos tipos. Antes 
 
 ## Configurar categorías en STOP online
 
-En [STOP online](/) puedes jugar con categorías clásicas o preparar partidas personalizadas cuando el modo de juego lo permita. En las salas privadas, revisa las opciones disponibles antes de empezar para adaptar la partida al grupo.
+En [STOP online](/) puedes jugar con los paquetes de categorías disponibles en cada modo. En las salas multijugador, el anfitrión puede elegir el paquete para la partida. La selección de packs personalizados guardados está reservada a anfitriones con Premium; si el anfitrión activa uno, el resto de participantes también podrá jugar con esas categorías. Comprueba las opciones que aparecen en la sala antes de empezar.
 
 Sigue leyendo:
 
