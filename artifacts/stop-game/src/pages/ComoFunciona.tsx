@@ -29,19 +29,26 @@ export default function ComoFunciona() {
               <li><strong>Inicio de ronda:</strong> aparece la letra que deben respetar las respuestas.</li>
               <li><strong>Escritura:</strong> completa las categorías mientras el contador está activo.</li>
               <li><strong>Cierre:</strong> utiliza STOP cuando el modo lo permita o espera a que termine el tiempo.</li>
-              <li><strong>Resultado:</strong> consulta las respuestas y la puntuación que corresponda a esa modalidad.</li>
+              <li><strong>Resultado:</strong> al revelar la ronda puedes comparar las respuestas de cada categoría y consultar la valoración que muestra la modalidad.</li>
             </ol>
           </section>
 
           <section>
             <h2 className="text-2xl font-bold text-white mb-3">Por qué cambia el tiempo</h2>
-            <p>No existe una duración única para todas las partidas. Los modos individuales y las variantes rápidas o especiales pueden utilizar contadores distintos; en multijugador, la configuración de la sala también determina las condiciones de la ronda. Por eso debes tomar como referencia el temporizador y las instrucciones que aparecen en pantalla, no una cifra general publicada fuera del juego.</p>
+            <p>Como referencia habitual, el modo individual normal dura 60 segundos y el modo rápido, 30. En multijugador, Clásico suele utilizar 60 segundos y Blitz, 30. Los eventos especiales y algunos ajustes pueden modificar la duración: el contador visible en la partida es siempre la referencia.</p>
           </section>
 
           <section>
             <h2 className="text-2xl font-bold text-white mb-3">Cómo se valoran las respuestas</h2>
             <p>Una respuesta debe cumplir dos condiciones básicas: comenzar por la letra indicada y encajar en la categoría. Una palabra que empiece por la letra correcta pero no responda a lo que pide la categoría no es una respuesta adecuada.</p>
-            <p className="mt-3">Las coincidencias entre participantes y las reglas de puntuación pueden variar según el modo. Al terminar, revisa el resultado de la partida para ver cómo se han valorado las respuestas en esa ronda.</p>
+            <p className="mt-3">En el modo individual frente a la IA, una respuesta válida distinta de la respuesta de la IA en esa categoría suma 10 puntos; si coincide, suma 5. Una respuesta vacía o no válida suma 0.</p>
+            <p className="mt-3">Al revelar la ronda puedes comparar las respuestas de cada categoría. La puntuación que aparece en el resultado corresponde a la modalidad elegida.</p>
+          </section>
+
+          <section>
+            <h2 className="text-2xl font-bold text-white mb-3">Bonus de STOP y penalización de Espía</h2>
+            <p>En multijugador, quien pulsa STOP recibe 5 puntos adicionales si completa con respuestas válidas todas las categorías configuradas de esa ronda.</p>
+            <p className="mt-3">En el modo individual, cada uso de Espía resta 10 puntos. En multijugador, Espía resta 10 puntos por ronda aunque se realicen dos consultas. El límite de usos depende de la modalidad y de la cuenta.</p>
           </section>
 
           <section>

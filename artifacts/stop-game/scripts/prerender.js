@@ -65,7 +65,7 @@ const homepage = {
       <main data-prerendered="true">
         <h1>STOP: juego de palabras online</h1>
         <p>STOP es un juego de palabras rápido y divertido en el que tienes que encontrar respuestas que empiecen por una letra determinada y encajen en distintas categorías. La idea es sencilla, pero cada ronda pone a prueba tu vocabulario, tu capacidad para pensar bajo presión y tu creatividad. Puedes jugar desde el móvil o el ordenador y disfrutar de una partida cuando quieras, tanto para practicar a solas como para compartirla con otras personas.</p>
-        <p>En cada partida aparece una letra y varias categorías. Tu objetivo es escribir una respuesta válida para cada una antes de que termine el tiempo. Cuando terminas puedes pulsar STOP, se cierra la ronda y llega el momento de comparar las respuestas. Las palabras repetidas pueden tener una puntuación diferente de las respuestas que nadie más haya encontrado, por lo que no basta con escribir deprisa: también conviene buscar opciones originales.</p>
+        <p>En cada partida aparece una letra y varias categorías. Tu objetivo es escribir una respuesta válida para cada una antes de que termine el tiempo. Cuando terminas puedes pulsar STOP, se cierra la ronda y llega el momento de revisar las respuestas. Al revelar la ronda puedes compararlas por categoría y consultar la puntuación que muestra la modalidad elegida.</p>
         <h2>¿Qué es STOP?</h2>
         <p>STOP, conocido también en muchos lugares como Basta o Tutti Frutti, pertenece a la familia de juegos de palabras que se pueden jugar con una hoja de papel y un lápiz. Esta versión online conserva esa mecánica y la adapta a una experiencia digital. Las partidas pueden incluir categorías como nombres, animales, países, alimentos, profesiones o colores, y la combinación hace que cada letra plantee un reto diferente.</p>
         <p>La gracia del juego está en la variedad. Una letra puede parecer fácil hasta que aparece una categoría complicada; otra puede obligarte a recordar una palabra que hacía años que no utilizabas. Por eso una partida de STOP sirve tanto para competir como para practicar vocabulario y descubrir palabras nuevas.</p>
@@ -107,7 +107,7 @@ const staticPages = [
       ["2. Lee la letra y las categorías", "Al comenzar la ronda se muestra una letra y aparecen las categorías que debes completar. Las categorías pueden cambiar según la modalidad o la configuración de la partida."],
       ["3. Escribe tus respuestas", "Escribe una palabra o expresión que empiece por la letra indicada y que corresponda a cada categoría. Si no encuentras una respuesta, puedes dejar esa casilla sin completar y continuar con las demás."],
       ["4. Termina la ronda", "El tiempo disponible depende de la modalidad. Cuando hayas terminado, utiliza el control STOP si está disponible; si no, la ronda se cerrará al agotarse el contador. Sigue las indicaciones que aparezcan en pantalla."],
-      ["5. Revisa el resultado", "Al cerrar la ronda podrás consultar las respuestas y el resultado. Para que una respuesta sea válida debe comenzar por la letra de la ronda y encajar en la categoría. La puntuación y los efectos de las respuestas repetidas dependen de las reglas de la modalidad."],
+      ["5. Revisa el resultado", "Al cerrar la ronda podrás consultar las respuestas y el resultado. Para que una respuesta sea válida debe comenzar por la letra de la ronda y encajar en la categoría. Al revelar la ronda puedes comparar las respuestas de cada categoría y consultar la valoración que muestra la modalidad."],
       ["Consejos para jugar", "Empieza por las categorías para las que encuentres una respuesta con facilidad. Si te bloqueas, pasa a otra categoría y vuelve después si queda tiempo. Comprueba la letra y la categoría, y revisa las instrucciones específicas del modo elegido."]
     ]),
   },
@@ -119,8 +119,11 @@ const staticPages = [
       ["1. Elige una modalidad", "Selecciona una modalidad individual o multijugador entre las opciones disponibles. Cada modo puede tener sus propias condiciones, categorías y duración."],
       ["2. Prepara la ronda", "Antes de escribir, revisa las categorías que aparecen en pantalla y las instrucciones específicas de la partida. No des por hecho que todas las rondas utilizan la misma combinación."],
       ["3. Completa las categorías", "Cuando aparece la letra, escribe en cada casilla una palabra que empiece por ella y que responda a la categoría. Una respuesta debe cumplir ambas condiciones."],
-      ["4. Controla el tiempo", "El contador depende del modo y, en determinadas partidas, de la configuración de la sala. Utiliza el temporizador visible como referencia para esa ronda."],
-      ["5. Cierra y revisa", "Pulsa STOP cuando el modo lo permita o espera al final del contador. Después consulta las respuestas y la puntuación que se aplica en esa modalidad."],
+      ["4. Duración de las rondas", "Como referencia habitual, el modo individual normal dura 60 segundos y el modo rápido, 30. En multijugador, Clásico suele utilizar 60 segundos y Blitz, 30. Los eventos especiales y algunos ajustes pueden modificar la duración: el contador visible en la partida es siempre la referencia."],
+      ["5. Cierra y compara", "Pulsa STOP cuando el modo lo permita o espera al final del contador. Al revelar la ronda puedes comparar las respuestas de cada categoría y consultar la valoración que muestra la modalidad."],
+      ["Puntuación individual", "En el modo individual frente a la IA, una respuesta válida distinta de la respuesta de la IA en esa categoría suma 10 puntos; si coincide, suma 5. Una respuesta vacía o no válida suma 0."],
+      ["Bonus de STOP en multijugador", "En una sala multijugador, quien pulsa STOP recibe 5 puntos adicionales si completa todas las categorías configuradas con respuestas válidas."],
+      ["Penalización de Espía", "En el modo individual, cada uso de Espía resta 10 puntos. En multijugador, Espía resta 10 puntos por ronda aunque se realicen dos consultas. El límite de usos depende de la modalidad y de la cuenta."],
       ["Individual y multijugador", "El modo individual permite practicar sin esperar a otras personas. En multijugador puedes crear una sala y compartir el código para que otras personas se unan."],
       ["Aprende de cada resultado", "Revisa las respuestas que no conocías, comprueba por qué una palabra encaja o no en una categoría y utiliza las guías del blog para practicar letras y temas concretos."]
     ]),
@@ -146,7 +149,7 @@ const staticPages = [
       ["¿Cuánto dura una ronda?", "El tiempo depende de la modalidad y de la configuración de la partida. El contador visible durante la ronda es la referencia válida."],
       ["¿Qué ocurre cuando pulso STOP?", "En los modos que permiten detener la ronda, el control STOP cierra el tiempo de respuesta. Si nadie la termina antes, la ronda se cierra cuando llega a cero."],
       ["¿Qué hace que una respuesta sea válida?", "Debe empezar por la letra de la ronda y corresponder a la categoría solicitada. Consulta las instrucciones de la partida cuando tengas dudas."],
-      ["¿Las respuestas repetidas puntúan igual?", "Las coincidencias pueden afectar a la puntuación. El cálculo concreto depende de la modalidad; consulta el resultado de esa partida."],
+      ["¿Qué pasa si otro jugador escribe la misma respuesta?", "Al revelar la ronda, las respuestas coincidentes se marcan como repetidas."],
       ["¿Puedo jugar sin otras personas?", "Sí. El modo individual permite jugar por tu cuenta contra la inteligencia artificial."],
       ["¿Cómo invito a mis amigos?", "Entra en el modo multijugador, crea una sala y comparte el código que aparece para que otras personas puedan unirse."],
       ["¿Necesito conexión a Internet?", "Sí. STOP es un juego online y necesita conexión para cargar la plataforma y utilizar las funciones de partida."],
@@ -252,7 +255,10 @@ for (const post of allPosts) {
   const markdownHtml = renderToStaticMarkup(
     React.createElement(ReactMarkdown, { remarkPlugins: [remarkGfm] }, post.content),
   );
-  const article = `<main data-prerendered="true" class="seo-content"><article><nav aria-label="Migas de pan"><a href="/">Inicio</a> / <a href="/blog">Blog</a></nav><header><h1>${escapeHtml(post.title)}</h1><p>${escapeHtml(post.description)}</p><p>Publicado: <time datetime="${escapeHtml(post.publishedAt)}">${escapeHtml(post.publishedAt)}</time> · ${escapeHtml(post.readMinutes)} min de lectura · ${escapeHtml(post.author)}</p></header><div class="blog-content">${markdownHtml}</div><p><a href="/blog">Volver al blog</a> · <a href="/">Jugar a STOP</a></p></article></main>`;
+  const updatedLabel = post.updatedAt && post.updatedAt !== post.publishedAt
+    ? ` · Actualizado: <time datetime="${escapeHtml(post.updatedAt)}">${escapeHtml(post.updatedAt)}</time>`
+    : "";
+  const article = `<main data-prerendered="true" class="seo-content"><article><nav aria-label="Migas de pan"><a href="/">Inicio</a> / <a href="/blog">Blog</a></nav><header><h1>${escapeHtml(post.title)}</h1><p>${escapeHtml(post.description)}</p><p>Publicado: <time datetime="${escapeHtml(post.publishedAt)}">${escapeHtml(post.publishedAt)}</time>${updatedLabel} · ${escapeHtml(post.readMinutes)} min de lectura · ${escapeHtml(post.author)}</p></header><div class="blog-content">${markdownHtml}</div><p><a href="/blog">Volver al blog</a> · <a href="/">Jugar a STOP</a></p></article></main>`;
   pages.push({
     route: `/blog/${post.slug}`,
     title: `${post.title} | Blog STOP`,

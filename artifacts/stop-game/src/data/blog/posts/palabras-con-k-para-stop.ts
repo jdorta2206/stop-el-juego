@@ -6,6 +6,7 @@ const post: BlogPost = {
   description: "Ejemplos de palabras con K organizados por categorías para practicar y revisar antes de una partida de STOP.",
   keywords: ["palabras con K", "palabras con K para STOP", "nombres con K", "animales con K", "países con K", "comidas con K", "objetos con K", "marcas con K"],
   publishedAt: "2026-05-21",
+  updatedAt: "2026-12-02",
   author: "Equipo STOP",
   category: "Listas de palabras",
   readMinutes: 7,
@@ -113,11 +114,12 @@ Aquí hay más opciones de las que parece:
 
 Hay pocos términos frecuentes de profesiones con K. Las siguientes opciones son poco habituales y conviene comprobarlas antes de la partida:
 
-Opciones débiles pero defendibles:
+Opciones que conviene distinguir:
 
-- **Karateka** (practicante de karate)
-- **Kiwicultor** (cultivador de kiwis) — discutible
-- **Kayakista**
+- **Karateka** (persona que practica karate; puede ser deportista, no necesariamente una profesión).
+- **Kinesiólogo / kinesióloga** (profesional de la kinesiología; término utilizado especialmente en varios países de América Latina).
+
+No recomendamos **kiwicultor** ni **kayakista** como respuestas de profesión en esta lista: la primera forma es poco asentada y la segunda describe a quien practica kayak, no necesariamente una ocupación.
 
 > 💡 Si no se te ocurre nada en "profesión", déjalo y céntrate en sumar puntos donde sí puedas.
 

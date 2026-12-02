@@ -40,7 +40,7 @@ const LETTERS: Letter[] = [
     ],
   },
   {
-    letter: "D", difficulty: "media", advice: "D tiene menos palabras que C pero sigue siendo asequible. Los nombres propios con D son menos comunes, así que si encuentras uno bueno, probablemente sea único. Para países, 'Dinamarca' y 'Dominicana' las pensarán todos; opta por 'Djibouti' o 'Dominica'.",
+    letter: "D", difficulty: "media", advice: "D tiene menos palabras que C pero sigue siendo asequible. Prepara nombres propios y países con D, y comprueba que cada ejemplo encaje en la categoría. Para países, 'Dinamarca' y 'Dominicana' las pensarán todos; opta por 'Djibouti' o 'Dominica'.",
     tips: [
       { cat: "Nombre", words: ["Dolores", "Desirée", "Damián", "Dionisio", "Débora"] },
       { cat: "Animal", words: ["Delfín", "Dromedario", "Dingo", "Dugongo"] },
@@ -62,7 +62,7 @@ const LETTERS: Letter[] = [
     ],
   },
   {
-    letter: "F", difficulty: "media", advice: "F empieza a ser un poco más complicada. Para frutas, 'Fresa' y 'Frambuesa' son las que todos piensan. Para diferenciarte, busca 'Feijoa' o 'Fruta de la pasión'. Para países, 'Fiyi' es una respuesta poco común que da 10 puntos seguros.",
+    letter: "F", difficulty: "media", advice: "F empieza a ser un poco más complicada. Para frutas, 'Fresa' y 'Frambuesa' son las que todos piensan. Para diferenciarte, busca 'Feijoa' o 'Fruta de la pasión'. Para países, 'Fiyi' es un ejemplo que puedes practicar; no garantiza una puntuación concreta.",
     tips: [
       { cat: "Nombre", words: ["Filomena", "Fabián", "Florinda", "Federico", "Fernanda"] },
       { cat: "Animal", words: ["Flamenco", "Foca", "Faisán", "Frailecillo", "Focena"] },
@@ -73,7 +73,7 @@ const LETTERS: Letter[] = [
     ],
   },
   {
-    letter: "G", difficulty: "media", advice: "G tiene muchas opciones en animales y lugares, pero es complicada para frutas y colores. 'Guayaba' es la fruta más conocida — todos la pondrán, así que vale solo 5 puntos. Para marcas, 'Google' y 'Gucci' son demasiado obvias.",
+    letter: "G", difficulty: "media", advice: "G tiene muchas opciones en animales y lugares, pero es complicada para frutas y colores. 'Guayaba' es una opción frecuente; practica también otras frutas con G y comprueba que encajen en la categoría. Para marcas, 'Google' y 'Gucci' son demasiado obvias.",
     tips: [
       { cat: "Nombre", words: ["Guadalupe", "Gonzalo", "Genoveva", "Gaspar", "Gervasio"] },
       { cat: "Animal", words: ["Gorila", "Guepardo", "Ganso", "Gaviota", "Gamo"] },
@@ -139,7 +139,7 @@ const LETTERS: Letter[] = [
     ],
   },
   {
-    letter: "N", difficulty: "media", advice: "N tiene menos palabras que M pero sigue siendo manejable. Para frutas, 'Naranja' la pondrá todo el mundo. 'Nance' o 'Níspero' pueden darte los 10 puntos. Para animales, 'Narval' es una respuesta poco común que vale mucho.",
+    letter: "N", difficulty: "media", advice: "N tiene menos palabras que M pero sigue siendo manejable. Para frutas, 'Naranja' la pondrá todo el mundo. 'Nance', 'Níspero' y 'Narval' son ejemplos para ampliar tu vocabulario; comprueba el significado y la categoría antes de usarlos.",
     tips: [
       { cat: "Nombre", words: ["Nicanor", "Natividad", "Narciso", "Nicolasa", "Natanael"] },
       { cat: "Animal", words: ["Narval", "Nutria", "Ñandú", "Noctilio", "Numbat"] },
@@ -150,7 +150,7 @@ const LETTERS: Letter[] = [
     ],
   },
   {
-    letter: "P", difficulty: "fácil", advice: "P es una de las letras más fértiles del español. El riesgo es que todo el mundo piensa lo mismo. Para diferenciarte: 'Pangolín' en vez de 'Perro', 'Paraguay' en vez de 'Perú', 'Papaya' la pondrán todos pero 'Pitahaya' te da 10 puntos.",
+    letter: "P", difficulty: "fácil", advice: "P es una de las letras más fértiles del español. El riesgo es que todo el mundo piensa lo mismo. Para diferenciarte: 'Pangolín' en vez de 'Perro', 'Paraguay' en vez de 'Perú', 'Papaya' es conocida y 'Pitahaya' es otra opción; la puntuación depende del modo y de la validez que determine la partida.",
     tips: [
       { cat: "Nombre", words: ["Purificación", "Pantaleón", "Primitiva", "Prudencio", "Paloma"] },
       { cat: "Animal", words: ["Pangolín", "Pelícano", "Puercoespín", "Pirañas", "Perezoso"] },
@@ -172,7 +172,7 @@ const LETTERS: Letter[] = [
     ],
   },
   {
-    letter: "S", difficulty: "media", advice: "S es amplia pero tiene mucha competencia en nombres y animales básicos. Para frutas, 'Sandía' y 'Fresa' las pondrán todos. 'Salak' o 'Sapote' son respuestas raras que valen 10 puntos seguros.",
+    letter: "S", difficulty: "media", advice: "S es amplia pero tiene mucha competencia en nombres y animales básicos. Para frutas, 'Sandía' y 'Fresa' las pondrán todos. 'Salak' o 'Sapote' pueden ampliar tu repertorio; verifica su significado y que la categoría los admita.",
     tips: [
       { cat: "Nombre", words: ["Soledad", "Saturnino", "Sonsoles", "Serafín", "Silvestre"] },
       { cat: "Animal", words: ["Salamandra", "Suricata", "Sapo", "Serpiente coral", "Salmón"] },
@@ -227,7 +227,7 @@ const LETTERS: Letter[] = [
     ],
   },
   {
-    letter: "Z", difficulty: "difícil", advice: "Z es difícil pero tiene más opciones que X. Para animales, 'Zorro', 'Zebra' y 'Zarigüeya' son las más conocidas. Para lugares, 'Zanzíbar' y 'Zúrich' son únicas y poco repetidas. Para frutas, 'Zapote' es la gran baza.",
+    letter: "Z", difficulty: "difícil", advice: "Z es difícil pero tiene más opciones que X. Para animales, 'Zorro', 'Zebra' y 'Zarigüeya' son las más conocidas. Para lugares, 'Zanzíbar' y 'Zúrich' son ejemplos con Z; comprueba qué tipos de lugar admite la categoría. Para frutas, 'Zapote' es la gran baza.",
     tips: [
       { cat: "Nombre", words: ["Zacarías", "Zoila", "Zenobia", "Zacarias", "Zulema"] },
       { cat: "Animal", words: ["Zarigüeya", "Zorro ártico", "Zebra", "Zorzal", "Zooplancton"] },
@@ -266,7 +266,7 @@ export default function Strategies() {
           <div>
             <h2 className="text-2xl font-black text-white mb-3">¿Cómo mejorar en STOP?</h2>
             <p className="mb-3">
-              Ganar en STOP no depende solo de tener buen vocabulario — también importa saber qué palabras <strong className="text-white">evitar</strong>. Las respuestas que todos ponen solo valen 5 puntos (respuesta repetida), mientras que una palabra poco común vale 10 (respuesta única). La diferencia entre ganar y perder muchas veces está en elegir palabras originales.
+              Ganar en STOP requiere encontrar respuestas que empiecen por la letra y encajen en la categoría. Practicar vocabulario menos habitual puede ampliar tus opciones, pero no garantiza una puntuación concreta: el resultado depende de la modalidad y de la validez que determine la partida.
             </p>
             <p className="mb-3">
               En esta guía encontrarás las mejores palabras para cada categoría, organizadas por letra. También te indicamos qué letras son más difíciles y qué estrategia usar en cada caso.
@@ -278,10 +278,10 @@ export default function Strategies() {
             <div className="space-y-3">
               {[
                 { icon: "🏃", tip: "Empieza siempre por tu categoría más fuerte", desc: "Si eres bueno con países, empieza ahí. Ganar tiempo en las categorías fáciles te permite pensar con más calma en las difíciles." },
-                { icon: "🎯", tip: "Evita las respuestas obvias cuando puedas", desc: "Si todo el mundo va a poner 'Naranja' para fruta con N, tú pon 'Níspero' o 'Nance'. Las respuestas únicas doblan los puntos." },
-                { icon: "📚", tip: "Aprende nombres de países poco conocidos", desc: "Los países exóticos casi nunca se repiten. Aprende 5 países raros por letra y tendrás una ventaja enorme en esa categoría." },
-                { icon: "🧠", tip: "Usa nombres compuestos", desc: "En categorías de nombres propios, los nombres compuestos (María José, Juan Carlos) son menos comunes que los simples y suelen darte respuesta única." },
-                { icon: "⏱️", tip: "Calcula cuándo gritar STOP", desc: "Gritar STOP con 5 categorías llenas da un bonus de +5 puntos. Pero si aún puedes completar 1-2 más, espera. No grites STOP si llevas menos de 4 categorías completas." },
+                { icon: "🎯", tip: "Evita las respuestas obvias cuando puedas", desc: "Si 'Naranja' es la primera palabra que recuerdas para fruta con N, practica también otras opciones como 'Níspero' o 'Nance'. Una respuesta menos habitual puede diferenciarte, pero no garantiza una puntuación mayor." },
+                { icon: "📚", tip: "Aprende nombres de países poco conocidos", desc: "Aprende varios países por letra y comprueba sus nombres; que sean poco conocidos no garantiza que nadie más los escriba ni una puntuación concreta." },
+                { icon: "🧠", tip: "Usa nombres compuestos", desc: "En categorías de nombres propios, los nombres compuestos (María José, Juan Carlos) amplían tu repertorio, pero no garantizan una respuesta única." },
+                { icon: "⏱️", tip: "Calcula cuándo gritar STOP", desc: "En multijugador, quien pulsa STOP recibe un bonus de +5 puntos si completa con respuestas válidas todas las categorías configuradas de esa ronda. Esta bonificación no debe extrapolarse al modo individual." },
                 { icon: "🎭", tip: "Usa el bluff en categorías abiertas", desc: "El sistema 'Mentir es Válido' es más efectivo en categorías como Color o Animal, donde hay miles de respuestas posibles y los demás jugadores no pueden estar seguros de si mientes o no." },
               ].map(s => (
                 <div key={s.tip} className="p-4 rounded-2xl bg-white/5 border border-white/10">
@@ -298,7 +298,7 @@ export default function Strategies() {
               <div className="p-4 rounded-2xl border" style={{ background: "rgba(239,68,68,0.08)", borderColor: "rgba(239,68,68,0.3)" }}>
                 <h3 className="font-bold text-red-400 mb-2">🔴 Letras muy difíciles: Q, X, W, Y</h3>
                 <p className="text-sm text-white/70 mb-2">Cuando te toca una letra difícil, el objetivo no es ganar — es sobrevivir. La mayoría de jugadores dejarán muchas categorías en blanco. Incluso una sola respuesta válida en estas letras puede marcar la diferencia.</p>
-                <p className="text-sm text-white/70">Estrategia: memoriza 2-3 palabras por categoría para estas letras y úsalas siempre. Serán únicas porque nadie más las conoce.</p>
+                <p className="text-sm text-white/70">Estrategia: memoriza 2-3 palabras por categoría para estas letras y comprueba su significado. Pueden ampliar tu repertorio, pero no hay garantía de que sean únicas ni de que el sistema las acepte en cualquier categoría.</p>
               </div>
               <div className="p-4 rounded-2xl border" style={{ background: "rgba(245,158,11,0.08)", borderColor: "rgba(245,158,11,0.3)" }}>
                 <h3 className="font-bold text-amber-400 mb-2">🟡 Letras medias: H, J, K, Ñ</h3>
@@ -316,8 +316,8 @@ export default function Strategies() {
             <div className="space-y-3">
               {[
                 { cat: "🌍 Países y Lugares", tip: "Aprende al menos 3 países raros por letra. Los más útiles: Djibouti (D), Eritrea (E), Fiyi (F), Gabón (G), Kiribati (K), Laos (L), Maldivas (M), Nauru (N), Omán (O), Papúa Nueva Guinea (P), Qatar (Q), Ruanda (R), Surinam (S), Tayikistán (T), Uganda (U), Vanuatu (V)." },
-                { cat: "🐾 Animales", tip: "Los animales poco conocidos casi siempre son respuesta única. Aprende los menos comunes: Equidna, Axolotl, Numbat, Okapi, Quoll, Tapir, Tuátara, Dugongo, Narval, Manatí, Pangolín." },
-                { cat: "🎨 Colores", tip: "Los colores con modificador (azul marino, verde botella, rojo carmín) cuentan como válidos en la mayoría de partidas y son más originales que los básicos. Aprovéchalo." },
+                { cat: "🐾 Animales", tip: "Los animales menos conocidos amplían tu repertorio. Practica ejemplos como Equidna, Axolotl, Numbat, Okapi, Quoll, Tapir, Tuátara, Dugongo, Narval, Manatí y Pangolín, y comprueba que encajen en la categoría." },
+                { cat: "🎨 Colores", tip: "Los colores con modificador (azul marino, verde botella, rojo carmín) pueden encajar si la categoría y las reglas de la partida lo permiten." },
                 { cat: "🍎 Frutas", tip: "Las frutas exóticas son tu mejor baza: Rambután, Salak, Pitahaya, Tamarillo, Feijoa, Ilama, Lucuma, Maracuyá, Guanábana. Memoriza 2 o 3 por letra." },
                 { cat: "🏷️ Marcas", tip: "Recuerda que las marcas pueden ser de cualquier sector: tecnología, moda, alimentación, automoción, aerolíneas, etc. Cuanto más específico sea el sector que elijas, menos repeticiones tendrás." },
               ].map(c => (

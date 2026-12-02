@@ -26,7 +26,7 @@ export default function HowToPlay() {
           </section>
           <section>
             <h2 className="text-2xl font-bold text-white mb-3">5. Revisa el resultado</h2>
-            <p>Al cerrar la ronda podrás consultar las respuestas y el resultado. Para que una respuesta sea válida debe comenzar por la letra de la ronda y encajar en la categoría. La puntuación y los efectos de las respuestas repetidas dependen de las reglas de la modalidad.</p>
+            <p>Al cerrar la ronda podrás consultar las respuestas y el resultado. Para que una respuesta sea válida debe comenzar por la letra de la ronda y encajar en la categoría. Al revelar la ronda puedes comparar las respuestas de cada categoría y consultar la valoración que muestra la modalidad.</p>
           </section>
           <section>
             <h2 className="text-2xl font-bold text-white mb-3">Consejos para jugar</h2>
