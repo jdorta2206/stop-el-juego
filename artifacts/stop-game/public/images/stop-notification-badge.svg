@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>STOP — icono monocromo para notificaciones</title>
+  <defs>
+    <path id="wheel" d="M 256,62 A 194,194 0 1,1 255.9,62"/>
+  </defs>
+  <circle cx="256" cy="256" r="220" fill="none" stroke="#fff" stroke-width="24"/>
+  <circle cx="256" cy="256" r="157" fill="none" stroke="#fff" stroke-width="13"/>
+  <text fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="31" font-weight="800" letter-spacing="3">
+    <textPath href="#wheel" startOffset="1%">A B C D E F G H I J K L M N O P Q R S T U V W X Y Z</textPath>
+  </text>
+  <text x="256" y="286" fill="#fff" font-family="Arial, Helvetica, sans-serif" font-size="112" font-weight="900" text-anchor="middle" letter-spacing="-7">STOP</text>
+</svg>
