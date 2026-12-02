@@ -4,7 +4,7 @@ import { Seo } from "@/components/Seo";
 import { ALL_POSTS } from "@/data/blog";
 import { Calendar, Clock, ArrowRight } from "lucide-react";
 
-const SITE = "https://stopjuegodepalabras.com";
+const SITE = "https://www.stopjuegodepalabras.com";
 
 export default function Blog() {
   const jsonLd = {
