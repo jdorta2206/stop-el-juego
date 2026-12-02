@@ -167,7 +167,7 @@ export default function Room() {
   const [floatingReactions, setFloatingReactions] = useState<Array<{ id: string; emoji: string; playerName: string }>>([]);
   const seenReactionIds = useRef<Set<string>>(new Set());
   const [showPhrases, setShowPhrases] = useState(false);
-  // 🕵️ Spy / Robar respuesta — 1 use/round (free) or 2/round (premium), -10 pts each at submit
+  // 🕵️ Spy / Robar respuesta — 1 use/round (free) or 2/round (premium); -10 pts total per round.
   const [spyUsesLeft, setSpyUsesLeft] = useState(1);
   const [spyLimit, setSpyLimit] = useState(1);
   const [spyLoading, setSpyLoading] = useState(false);
@@ -2077,7 +2077,7 @@ export default function Room() {
                       setSpyLoading(false);
                     }
                   }}
-                  className={`w-full py-2 rounded-full text-sm font-bold border-2 transition-all ${
+                  className={`w-full py-2 rounded-full whitespace-nowrap text-xs sm:text-sm font-bold border-2 transition-all ${
                     spyUsesLeft <= 0
                       ? "bg-black/40 border-white/10 text-white/40 cursor-not-allowed"
                       : spyLimit > 1
@@ -2090,8 +2090,8 @@ export default function Room() {
                     : spyUsesLeft <= 0
                     ? "🕵️ ESPÍA agotado"
                     : spyLimit > 1
-                    ? `⭐ 🕵️ ESPIAR (${spyUsesLeft}/${spyLimit}) · -10 pts c/u`
-                    : "🕵️ ESPIAR a un rival · -10 pts"}
+                    ? `⭐ 🕵️ ESPIAR (${spyUsesLeft}/${spyLimit}) · -10 pts por ronda`
+                    : "🕵️ ESPIAR a un rival · -10 pts por ronda"}
                 </button>
                 <Button variant="destructive" size="xl"
                   className="w-full py-5 rounded-full text-3xl shadow-2xl shadow-red-900/50 border-4 border-white/20"
@@ -2118,7 +2118,7 @@ export default function Room() {
                   <div className="mt-2 text-2xl font-display font-black text-white text-center py-2 px-3 bg-black/30 rounded-lg border border-white/10">
                     "{spyReveal.word}"
                   </div>
-                  <div className="text-[10px] text-white/50 text-center mt-2">-10 pts · desaparece en 5s</div>
+                  <div className="text-[10px] text-white/50 text-center mt-2">Penalización de ronda: -10 pts · desaparece en 5s</div>
                 </motion.div>
               )}
               {spyError && (
