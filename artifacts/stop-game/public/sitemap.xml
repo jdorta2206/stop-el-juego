@@ -28,6 +28,11 @@
     <priority>0.7</priority>
   </url>
   <url>
+    <loc>https://www.stopjuegodepalabras.com/eliminar-cuenta</loc>
+    <changefreq>yearly</changefreq>
+    <priority>0.4</priority>
+  </url>
+  <url>
     <loc>https://www.stopjuegodepalabras.com/privacidad</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
