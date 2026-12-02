@@ -7,7 +7,7 @@ import { getPost, relatedPosts } from "@/data/blog";
 import NotFound from "@/pages/not-found";
 import { Calendar, Clock, ArrowLeft, ArrowRight } from "lucide-react";
 
-const SITE = "https://stopjuegodepalabras.com";
+const SITE = "https://www.stopjuegodepalabras.com";
 
 export default function BlogPost() {
   const [, params] = useRoute<{ slug: string }>("/blog/:slug");
