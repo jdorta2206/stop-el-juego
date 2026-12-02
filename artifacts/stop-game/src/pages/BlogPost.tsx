@@ -85,6 +85,11 @@ export default function BlogPost() {
             <span className="flex items-center gap-1">
               <Calendar className="w-3 h-3" /> {formatDate(post.publishedAt)}
             </span>
+            {post.updatedAt && post.updatedAt !== post.publishedAt && (
+              <span className="flex items-center gap-1">
+                <Calendar className="w-3 h-3" /> Actualizado: {formatDate(post.updatedAt)}
+              </span>
+            )}
             <span className="flex items-center gap-1">
               <Clock className="w-3 h-3" /> {post.readMinutes} min de lectura
             </span>

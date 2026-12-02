@@ -6,6 +6,7 @@ const post: BlogPost = {
   description: "Practica palabras con Z organizadas por categorías y comprueba cuáles encajan con las reglas de tu partida de STOP.",
   keywords: ["palabras con Z", "palabras con Z para STOP", "nombres con Z", "animales con Z", "países con Z", "comidas con Z", "marcas con Z"],
   publishedAt: "2026-05-17",
+  updatedAt: "2026-12-02",
   author: "Equipo STOP",
   category: "Listas de palabras",
   readMinutes: 6,
@@ -98,9 +99,11 @@ Estos son nombres comerciales; incluidlos solo si las reglas de vuestra partida 
 - **Zumba** (fitness)
 - **Zoom** (videollamadas)
 - **Zippo** (encendedores)
-- **Zelda** (videojuego — discutible si es marca)
+
 
 > **Ejemplos:** "Zara" o "Zoom", si vuestra partida admite marcas.
+>
+> **Nota:** Zelda es el nombre de un personaje y de una conocida franquicia de videojuegos (*The Legend of Zelda*). No la presentamos como ejemplo genérico de marca; solo encajaría en una categoría que admita personajes o franquicias.
 
 ## Famosos con Z
 

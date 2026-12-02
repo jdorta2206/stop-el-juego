@@ -6,6 +6,7 @@ const post: BlogPost = {
   description: "Ejemplos de palabras con Y organizados por categorías para practicar y comprobar según las reglas de tu partida de STOP.",
   keywords: ["palabras con Y", "palabras con Y para STOP", "nombres con Y", "animales con Y", "países con Y", "comidas con Y", "marcas con Y"],
   publishedAt: "2026-05-18",
+  updatedAt: "2026-12-02",
   author: "Equipo STOP",
   category: "Listas de palabras",
   readMinutes: 6,
@@ -137,7 +138,7 @@ No hay un nombre de color de uso general que empiece por Y y sea una respuesta s
 | Marca (si se admiten marcas) | Yamaha |
 | Famoso | Yoko Ono |
 
-Esta selección ofrece ejemplos para practicar. No asegura puntos: la puntuación depende del sistema de la partida, de la validez de cada respuesta y de las coincidencias con otros jugadores.
+Esta selección ofrece ejemplos para practicar. No garantiza puntos: la puntuación depende de la modalidad y de que cada respuesta sea válida para la categoría.
 
 ## Por qué la Y es una oportunidad
 
