@@ -1325,6 +1325,7 @@ export default function Home() {
             <Link href="/privacidad" className="hover:text-[#f9a825] transition-colors">Privacidad</Link>
             <Link href="/terminos" className="hover:text-[#f9a825] transition-colors">Términos</Link>
             <Link href="/faq" className="hover:text-[#f9a825] transition-colors">FAQ</Link>
+            <Link href="/eliminar-cuenta" className="hover:text-[#f9a825] transition-colors">Eliminar cuenta</Link>
             <a href="mailto:dorynex@stopjuegodepalabras.com" className="hover:text-[#f9a825] transition-colors">Contacto</a>
           </nav>
           {/* Pequeña línea de contenido de valor para AdSense (no intrusiva) */}
