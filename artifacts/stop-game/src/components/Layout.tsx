@@ -331,7 +331,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* FOOTER MEJORADO (con secciones organizadas)                   */}
       {/* ============================================================ */}
       <footer className="w-full border-t border-white/10 mt-8 py-8 px-4 z-10 bg-black/20">
-        <div className="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-4 gap-6 text-sm">
+        <div className="max-w-5xl mx-auto grid grid-cols-2 sm:grid-cols-3 gap-6 text-sm">
           {/* Sección 1: Juego */}
           <div>
             <h4 className="text-white font-bold text-xs uppercase tracking-wider mb-3">Juego</h4>
@@ -400,40 +400,9 @@ export function Layout({ children }: { children: ReactNode }) {
                   Términos y condiciones
                 </Link>
               </li>
-              <li>
-                <Link href="/privacidad" className="text-white/50 hover:text-white/80 transition-colors text-xs">
-                  Privacidad y cookies
-                </Link>
-              </li>
             </ul>
           </div>
 
-          {/* Sección 4: Síguenos */}
-          <div>
-            <h4 className="text-white font-bold text-xs uppercase tracking-wider mb-3">Síguenos</h4>
-            <ul className="space-y-2">
-              <li>
-                <a href="#" className="text-white/50 hover:text-white/80 transition-colors text-xs">
-                  Twitter
-                </a>
-              </li>
-              <li>
-                <a href="#" className="text-white/50 hover:text-white/80 transition-colors text-xs">
-                  Instagram
-                </a>
-              </li>
-              <li>
-                <a href="#" className="text-white/50 hover:text-white/80 transition-colors text-xs">
-                  Facebook
-                </a>
-              </li>
-              <li>
-                <a href="#" className="text-white/50 hover:text-white/80 transition-colors text-xs">
-                  TikTok
-                </a>
-              </li>
-            </ul>
-          </div>
         </div>
 
         {/* Línea inferior con copyright */}
