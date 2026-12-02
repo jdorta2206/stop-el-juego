@@ -66,7 +66,6 @@ No hay un nombre de color común y seguro que empiece por Z en español. **Zafir
 - **Zanahoria** (la apuesta segura)
 - **Zumo** (de naranja, manzana…)
 - **Zarzamora** (mora silvestre)
-- **Zucaritas** (cereal)
 - **Zarzaparrilla** (refresco tradicional)
 - **Zapallo** (calabaza en Latinoamérica)
 
@@ -97,6 +96,7 @@ Estos son nombres comerciales; incluidlos solo si las reglas de vuestra partida 
 - **Zalando** (ropa online)
 - **Zenith** (relojes)
 - **Zumba** (fitness)
+- **Zucaritas** (cereal de Kellogg's; nombre comercial del producto)
 - **Zoom** (videollamadas)
 - **Zippo** (encendedores)
 
