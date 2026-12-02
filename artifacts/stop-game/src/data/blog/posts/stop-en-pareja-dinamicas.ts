@@ -3,7 +3,7 @@ import type { BlogPost } from "../types";
 const post: BlogPost = {
   slug: "stop-en-pareja-dinamicas",
   title: "STOP en pareja: 15 ideas divertidas para jugar a dos",
-  description: "El STOP no es solo para grupos: en pareja es ideal para citas, viajes, sobremesa o trayectos largos. 15 dinámicas y modos especiales para hacerlo divertido.",
+  description: "El STOP no es solo para grupos: en pareja es ideal para citas y sobremesas; en los trayectos en coche solo puede jugar el copiloto o quienes estén estacionados en un lugar seguro. 15 dinámicas para hacerlo divertido.",
   keywords: ["STOP en pareja", "jugar a dos Scattergories", "juego pareja palabras", "STOP cita", "STOP viaje"],
   publishedAt: "2026-05-08",
   author: "Equipo STOP",
@@ -12,7 +12,7 @@ const post: BlogPost = {
   content: `
 Mucha gente piensa que el STOP **necesita un grupo grande** para ser divertido. **Mentira.** En pareja puede ser igualmente entretenido — y de hecho hay modalidades que **funcionan mejor a dos** que con más gente.
 
-Si tienes a tu pareja delante en una cena, un viaje en coche, una tarde de domingo o simplemente quieres una alternativa al "qué hacemos esta noche", aquí tienes **15 ideas concretas** para jugar al STOP a dos.
+Si tienes a tu pareja delante en una cena, una sobremesa, una tarde de domingo o simplemente quieres una alternativa al "qué hacemos esta noche", aquí tienes **15 ideas concretas** para jugar al STOP a dos.
 
 ## 1. STOP express (3 rondas, 5 minutos)
 
@@ -35,16 +35,13 @@ Categorías "ñoñas" pero divertidas:
 
 > 💕 Truco: al final de la partida, cada uno **explica por qué eligió esa palabra**. Sale conversación bonita.
 
-## 3. STOP de viaje en coche
+## 3. STOP durante un viaje en coche
 
-Para trayectos largos. **Oral, sin papel**:
+Para trayectos largos, la seguridad es lo primero. **Quien conduce no participa en el juego**: debe mantener toda su atención en la carretera y no responder preguntas ni pensar en categorías.
 
-- Uno conduce y dicta la letra.
-- El otro responde 5 categorías mentalmente.
-- A los 60 segundos, el copiloto dice las que tenga.
-- Luego cambian.
-
-Mantiene la mente activa y evita el aburrimiento.
+- El copiloto puede jugar por su cuenta, sin pedir respuestas ni distraer al conductor.
+- Si queréis jugar los dos, esperad a estar estacionados en un lugar seguro.
+- Nunca utilicéis el cronómetro, el móvil, papel ni otras dinámicas que distraigan a quien conduce.
 
 ## 4. STOP "compitiendo a ciegas"
 
@@ -103,7 +100,7 @@ Solo de cocina:
 - Bebida
 - Restaurante donde habéis estado
 
-> 🍷 Acompáñalo de una copa de vino y conviértelo en cita gastronómica.
+> 🥤 Acompáñalo de una bebida que os guste y conviértelo en cita gastronómica.
 
 ## 13. STOP "tu turno, mi turno"
 
@@ -117,7 +114,7 @@ Ideal si uno está cansado y solo quiere "ver jugar al otro".
 
 ## 14. STOP "pendiente desafío"
 
-El que pierda hace algo: lava los platos, prepara el desayuno, da un masaje. **No funciona en parejas competitivas**; sí en parejas relajadas.
+El que pierda hace algo: lava los platos, prepara el desayuno o da un masaje. **No funciona en parejas competitivas**; sí en parejas relajadas.
 
 ## 15. STOP "el reto del año"
 
@@ -143,9 +140,9 @@ A diferencia de muchos juegos de mesa (Monopoly, Catan, Risk) que son **brutales
 
 ## STOP online en pareja a distancia
 
-¿Estáis lejos? [STOP online](/) tiene **salas privadas con código**. Creas una, le pasas el link a tu pareja, y jugáis en tiempo real desde cualquier ciudad o país. Funciona en cualquier móvil sin descargas.
+¿Estáis lejos? [STOP online](/) permite crear **salas privadas con código**. Podéis compartir el código o el enlace de invitación que ofrece la sala y jugar en tiempo real desde distintos lugares.
 
-Si compartís a distancia muchos juegos así, también está nuestro **Reto Diario** que cada día propone una letra distinta para que ambos jugar la misma con el resto del mundo. Buena forma de "compartir un momento" aunque no podáis estar físicamente juntos.
+Si compartís a distancia muchos juegos así, también está nuestro **Reto Diario**, que genera una letra y varias categorías a partir de la fecha local y del idioma seleccionado. Quienes jueguen con la misma fecha local y el mismo idioma reciben la misma combinación; por eso, el reto puede diferir entre zonas horarias o idiomas. Buena forma de "compartir un momento" aunque no podáis estar físicamente juntos.
 
 ---
 
@@ -156,7 +153,7 @@ Más ideas:
 - [Cómo organizar un torneo de STOP](/blog/como-organizar-torneo-stop)
 - [Trucos para pensar palabras rápido](/blog/pensar-palabras-rapido-bajo-presion)
 
-¿Os animáis a una partida ahora mismo? [Crea sala privada en STOP online](/) y compartid el enlace.
+¿Os animáis a una partida? [Cread una sala privada en STOP online](/) y compartid la invitación.
 `,
 };
 
