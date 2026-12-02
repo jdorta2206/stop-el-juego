@@ -2,7 +2,7 @@ import type { BlogPost } from "../types";
 
 const post: BlogPost = {
   slug: "palabras-con-y-para-stop",
-  title: "Palabras con Y para STOP: lista completa por categoría",
+  title: "Palabras con Y para STOP: ejemplos por categorías",
   description: "Ejemplos de palabras con Y organizados por categorías para practicar y comprobar según las reglas de tu partida de STOP.",
   keywords: ["palabras con Y", "palabras con Y para STOP", "nombres con Y", "animales con Y", "países con Y", "comidas con Y", "marcas con Y"],
   publishedAt: "2026-05-18",
@@ -11,9 +11,9 @@ const post: BlogPost = {
   category: "Listas de palabras",
   readMinutes: 6,
   content: `
-La letra **Y** en español es más amigable que la X o la W, pero aun así muchos jugadores se bloquean cuando sale. Razón: la mayoría de palabras con Y son **muy específicas** (Yemen, yate, yoyó…) y no las tenemos en la punta de la lengua.
+La letra **Y** aparece en muchas palabras de uso común, como *yate*, *yema*, *yegua*, *yeso* y *yogur*. Aun así, puede costar encontrar una respuesta que encaje con una categoría concreta durante la partida.
 
-Esta guía reúne ejemplos con Y por categoría para ayudarte a practicar y revisar su escritura.
+Esta guía reúne ejemplos con Y por categoría para ayudarte a practicar, revisar su escritura y distinguir las respuestas seguras de las que dependen de las reglas acordadas.
 
 ## La Y en español: usos comunes
 
