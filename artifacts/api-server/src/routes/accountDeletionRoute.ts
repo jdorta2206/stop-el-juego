@@ -3,7 +3,7 @@ import type { Request, Response, RequestHandler } from "express";
 export interface DeleteAccountRouteDependencies {
   readPlayerId: (request: Request) => string | null;
   isLoggedInId: (playerId: string) => boolean;
-  execute: (request: Request, response: Response, playerId: string) => Promise<void>;
+  execute: (request: Request, response: Response, playerId: string) => Promise<unknown>;
 }
 
 /**
