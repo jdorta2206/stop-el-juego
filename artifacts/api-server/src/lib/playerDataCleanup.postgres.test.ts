@@ -10,6 +10,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
   const tableName = `account_deletion_cleanup_it_${process.pid}`;
   const playerId = `account-deletion-without-profile-${process.pid}-${Date.now()}`;
   const survivorId = `${playerId}-survivor`;
+  let fixturesCreated = false;
 
   beforeAll(async () => {
     // Refuse to run destructive fixtures against a non-test database.
@@ -60,6 +61,8 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       );
     `);
 
+    fixturesCreated = true;
+
     await pool.query(
       "INSERT INTO public.player_challenges (from_player_id, to_player_id) VALUES ($1, $2), ($3, $1), ($3, $4)",
       [playerId, survivorId, survivorId, `${survivorId}-other`],
@@ -92,6 +95,10 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
 
   afterAll(async () => {
     if (!pool) return;
+    if (!fixturesCreated) {
+      await pool.end();
+      return;
+    }
     await pool.query(`
       DROP TABLE IF EXISTS public."${tableName}";
       DROP TABLE IF EXISTS public.player_challenges;
