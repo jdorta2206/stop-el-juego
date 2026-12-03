@@ -498,22 +498,11 @@ export function shouldStopPlayRenewal(subscription: Record<string, any>): boolea
   throw new Error("Google Play returned an unsupported subscription plan state");
 }
 
-export async function stopPlaySubscriptionRenewalsForPlayer(
-  playerId: string,
+export async function stopPlaySubscriptionRenewalsForSubscriptions(
+  subscriptions: Array<{ purchaseToken: string | null }>,
+  packageName: string,
+  client: androidpublisher_v3.Androidpublisher,
 ): Promise<{ canceled: number; skipped: number }> {
-  const subscriptions = await db
-    .select({ purchaseToken: playSubscriptionsTable.purchaseToken })
-    .from(playSubscriptionsTable)
-    .where(eq(playSubscriptionsTable.playerId, playerId));
-
-  if (subscriptions.length === 0) return { canceled: 0, skipped: 0 };
-
-  const packageName = getPackageName();
-  const client = await getClient();
-  if (!packageName || !client) {
-    throw new Error("Google Play Billing is not configured for account deletion");
-  }
-
   let canceled = 0;
   let skipped = 0;
   for (const subscription of subscriptions) {
@@ -547,6 +536,25 @@ export async function stopPlaySubscriptionRenewalsForPlayer(
   }
 
   return { canceled, skipped };
+}
+
+export async function stopPlaySubscriptionRenewalsForPlayer(
+  playerId: string,
+): Promise<{ canceled: number; skipped: number }> {
+  const subscriptions = await db
+    .select({ purchaseToken: playSubscriptionsTable.purchaseToken })
+    .from(playSubscriptionsTable)
+    .where(eq(playSubscriptionsTable.playerId, playerId));
+
+  if (subscriptions.length === 0) return { canceled: 0, skipped: 0 };
+
+  const packageName = getPackageName();
+  const client = await getClient();
+  if (!packageName || !client) {
+    throw new Error("Google Play Billing is not configured for account deletion");
+  }
+
+  return stopPlaySubscriptionRenewalsForSubscriptions(subscriptions, packageName, client);
 }
 
 export async function getActivePlaySubscriptionForPlayer(
