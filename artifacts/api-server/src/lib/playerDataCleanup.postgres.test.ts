@@ -12,8 +12,24 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
   const survivorId = `${playerId}-survivor`;
 
   beforeAll(async () => {
-    // Import only after Vitest receives the isolated CI DATABASE_URL.
+    // Refuse to run destructive fixtures against a non-test database.
+    // CI supplies the isolated "stop_test" database explicitly.
     ({ pool, db } = await import("@workspace/db"));
+    const database = await pool.query("SELECT current_database() AS name");
+    if (!/_test$/i.test(String(database.rows[0]?.name ?? ""))) {
+      throw new Error("Account-deletion PostgreSQL integration test requires a database ending in _test");
+    }
+
+    const existingFixtures = await pool.query(`
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_name = ANY($1::text[])
+    `, [["player_challenges", "follows", "rooms", "tournaments"]]);
+    if (existingFixtures.rowCount) {
+      throw new Error("Account-deletion integration fixtures already exist; refusing to overwrite or drop them");
+    }
+
     await pool.query(`
       CREATE TABLE public."${tableName}" (
         id bigserial PRIMARY KEY,
