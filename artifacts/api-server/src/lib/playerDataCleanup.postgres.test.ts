@@ -12,6 +12,21 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
   const survivorId = `${playerId}-survivor`;
   let fixturesCreated = false;
 
+  // Mirror every player_id-owned table in the Drizzle schema, plus the
+  // billing/revocation tables which production deliberately preserves here.
+  const ownedTables = [
+    "admob_reward_requests",
+    "game_history",
+    "score_submission_claims",
+    "daily_results",
+    "push_subscriptions",
+    "season_progress",
+    "score_submission_idempotency",
+  ];
+  const excludedTables = ["player_scores", "play_subscriptions", "play_product_purchases", "revoked_player_ids"];
+  const relationshipTables = ["player_challenges", "follows", "rooms", "tournaments"];
+  const fixtureTables = [tableName, ...ownedTables, ...excludedTables, ...relationshipTables];
+
   beforeAll(async () => {
     // Refuse to run destructive fixtures against a non-test database.
     // CI supplies the isolated "stop_test" database explicitly.
@@ -26,26 +41,35 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       FROM information_schema.tables
       WHERE table_schema = 'public'
         AND table_name = ANY($1::text[])
-    `, [["player_challenges", "follows", "rooms", "tournaments"]]);
+    `, [fixtureTables]);
     if (existingFixtures.rowCount) {
       throw new Error("Account-deletion integration fixtures already exist; refusing to overwrite or drop them");
     }
 
-    await pool.query(`
-      CREATE TABLE public."${tableName}" (
-        id bigserial PRIMARY KEY,
-        player_id text NOT NULL
-      )
-    `);
+    // Mark before issuing multi-statement DDL so afterAll can clean up even if
+    // PostgreSQL rejects a later CREATE TABLE in this fixture block.
     fixturesCreated = true;
-    await pool.query(
-      `INSERT INTO public."${tableName}" (player_id) VALUES ($1), ($2)`,
-      [playerId, survivorId],
-    );
-
-    // These minimal fixtures exercise the exact production table/column
-    // names and JSON shapes used by the relationship cleanup.
     await pool.query(`
+      CREATE TABLE public."${tableName}" (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.admob_reward_requests (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.game_history (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.score_submission_claims (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.daily_results (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.push_subscriptions (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.season_progress (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.score_submission_idempotency (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.player_scores (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.play_subscriptions (
+        id bigserial PRIMARY KEY, player_id text NOT NULL, raw_json text NOT NULL DEFAULT '{}',
+        updated_at timestamptz NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE public.play_product_purchases (
+        id bigserial PRIMARY KEY, player_id text NOT NULL, raw_json text NOT NULL DEFAULT '{}',
+        updated_at timestamptz NOT NULL DEFAULT NOW()
+      );
+      CREATE TABLE public.revoked_player_ids (
+        player_id text PRIMARY KEY, revoked_at timestamptz NOT NULL DEFAULT NOW()
+      );
       CREATE TABLE public.player_challenges (
         id bigserial PRIMARY KEY, from_player_id text NOT NULL, to_player_id text NOT NULL
       );
@@ -61,6 +85,10 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
         bracket_json text, updated_at timestamptz NOT NULL DEFAULT NOW()
       );
     `);
+
+    for (const table of [tableName, ...ownedTables, ...excludedTables]) {
+      await pool.query(`INSERT INTO public."${table}" (player_id) VALUES ($1), ($2)`, [playerId, survivorId]);
+    }
 
     await pool.query(
       "INSERT INTO public.player_challenges (from_player_id, to_player_id) VALUES ($1, $2), ($3, $1), ($3, $4)",
@@ -94,41 +122,40 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
 
   afterAll(async () => {
     if (!pool) return;
-    if (!fixturesCreated) {
-      await pool.end();
-      return;
+    if (fixturesCreated) {
+      await pool.query(fixtureTables.map((table) => `DROP TABLE IF EXISTS public."${table}" CASCADE`).join("; "));
     }
-    await pool.query(`
-      DROP TABLE IF EXISTS public."${tableName}";
-      DROP TABLE IF EXISTS public.player_challenges;
-      DROP TABLE IF EXISTS public.follows;
-      DROP TABLE IF EXISTS public.rooms;
-      DROP TABLE IF EXISTS public.tournaments;
-    `);
     await pool.end();
   });
 
-  it("deletes the OAuth identity's player-owned rows even when no player_scores row exists", async () => {
+  it("deletes every schema-owned player row, preserves billing/revocation ledgers, and cleans relationships", async () => {
     const profile = await pool.query(
       "SELECT 1 FROM public.player_scores WHERE player_id = $1 LIMIT 1",
       [playerId],
-    ).catch((error: unknown) => {
-      // This test intentionally does not require player_scores to exist in
-      // the isolated schema; the cleanup helper must not depend on it.
-      if (error instanceof Error && /does not exist/.test(error.message)) return { rowCount: 0 };
-      throw error;
-    });
-    expect(profile.rowCount).toBe(0);
+    );
+    expect(profile.rowCount).toBe(1);
 
     await db.transaction(async (tx) => {
       await deletePlayerOwnedRows(tx, playerId);
       await deletePlayerRelationshipRows(tx, playerId);
     });
 
-    const remaining = await pool.query(
-      `SELECT player_id FROM public."${tableName}" ORDER BY player_id`,
-    );
-    expect(remaining.rows).toEqual([{ player_id: survivorId }]);
+    for (const table of [tableName, ...ownedTables]) {
+      const remaining = await pool.query(
+        `SELECT player_id FROM public."${table}" ORDER BY player_id`,
+      );
+      expect(remaining.rows, `rows remaining in ${table}`).toEqual([{ player_id: survivorId }]);
+    }
+
+    for (const table of excludedTables) {
+      const remaining = await pool.query(
+        `SELECT player_id FROM public."${table}" ORDER BY player_id`,
+      );
+      expect(remaining.rows, `preserved rows in ${table}`).toEqual([
+        { player_id: playerId },
+        { player_id: survivorId },
+      ]);
+    }
 
     const challenges = await pool.query("SELECT from_player_id, to_player_id FROM public.player_challenges");
     expect(challenges.rows).toEqual([{ from_player_id: survivorId, to_player_id: `${survivorId}-other` }]);
