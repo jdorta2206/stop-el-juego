@@ -37,6 +37,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
         player_id text NOT NULL
       )
     `);
+    fixturesCreated = true;
     await pool.query(
       `INSERT INTO public."${tableName}" (player_id) VALUES ($1), ($2)`,
       [playerId, survivorId],
@@ -60,8 +61,6 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
         bracket_json text, updated_at timestamptz NOT NULL DEFAULT NOW()
       );
     `);
-
-    fixturesCreated = true;
 
     await pool.query(
       "INSERT INTO public.player_challenges (from_player_id, to_player_id) VALUES ($1, $2), ($3, $1), ($3, $4)",
