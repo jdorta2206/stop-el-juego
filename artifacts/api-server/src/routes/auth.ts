@@ -20,6 +20,7 @@ import { db, playerScoresTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playerRevocation";
 import { withPlayerBillingLock } from "../stripeStorage";
+import { stopPlaySubscriptionRenewalsForPlayer } from "../lib/playBillingService";
 
 const router = Router();
 
@@ -1052,6 +1053,18 @@ router.post("/delete-account", async (req: Request, res: Response) => {
     if (!row) {
       clearPlayerToken(res);
       return res.json({ ok: true, deleted: false });
+    }
+
+    // Stop Google Play renewals before touching Stripe or deleting local data.
+    // The helper reads each current purchaseToken from Google, skips prepaid
+    // and already-canceled subscriptions, and throws on any uncertain failure.
+    try {
+      await stopPlaySubscriptionRenewalsForPlayer(playerId);
+    } catch (playError) {
+      console.error("[auth/delete-account] Google Play cancellation failed:", playError);
+      return res.status(502).json({
+        error: "No se pudo confirmar la cancelación de la renovación de Google Play. Tu cuenta no se ha eliminado.",
+      });
     }
 
     // Cancel/delete the Stripe customer before removing the local account so
