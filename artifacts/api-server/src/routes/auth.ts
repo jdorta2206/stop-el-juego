@@ -21,7 +21,7 @@ import { eq, sql } from "drizzle-orm";
 import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playerRevocation";
 import { withPlayerBillingLock } from "../stripeStorage";
 import { stopPlaySubscriptionRenewalsForPlayer } from "../lib/playBillingService";
-import { runAccountDeletionSteps, AccountDeletionBillingError } from "../lib/accountDeletionBilling";
+import { runAccountDeletionSteps, AccountDeletionBillingError, deleteStripeCustomerIfPresent } from "../lib/accountDeletionBilling";
 import { createDeleteAccountHandler } from "./accountDeletionRoute";
 
 const router = Router();
@@ -1046,12 +1046,14 @@ router.post("/delete-account", createDeleteAccountHandler({
     try {
       await runAccountDeletionSteps({
         stopGooglePlayRenewals: () => stopPlaySubscriptionRenewalsForPlayer(playerId),
-        deleteStripeCustomer: async () => {
-          if (!row?.stripe_customer_id) return;
-          const { getUncachableStripeClient } = await import("../stripeClient");
-          const stripe = await getUncachableStripeClient();
-          await stripe.customers.del(row.stripe_customer_id);
-        },
+        deleteStripeCustomer: () => deleteStripeCustomerIfPresent(
+          row?.stripe_customer_id,
+          async (customerId) => {
+            const { getUncachableStripeClient } = await import("../stripeClient");
+            const stripe = await getUncachableStripeClient();
+            await stripe.customers.del(customerId);
+          },
+        ),
         deleteLocalAccount: async () => {
       await db.transaction(async (tx) => {
         await revokePlayerId(playerId, tx);
