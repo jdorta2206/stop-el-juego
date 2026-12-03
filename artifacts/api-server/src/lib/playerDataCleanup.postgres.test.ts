@@ -19,6 +19,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
     "game_history",
     "score_submission_claims",
     "daily_results",
+    "impossible_results",
     "push_subscriptions",
     "season_progress",
     "score_submission_idempotency",
@@ -55,6 +56,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       CREATE TABLE public.game_history (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.score_submission_claims (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.daily_results (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.impossible_results (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.push_subscriptions (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.season_progress (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.score_submission_idempotency (id bigserial PRIMARY KEY, player_id text NOT NULL);
