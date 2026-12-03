@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import type { androidpublisher_v3 } from "googleapis";
+import { stopPlaySubscriptionRenewalsForSubscriptions } from "./playBillingService";
 import {
   AccountDeletionBillingError,
   runAccountDeletionBillingSteps,
@@ -92,5 +94,54 @@ describe("account deletion local cleanup gate", () => {
       deleteLocalAccount: async () => { order.push("local_delete"); },
     });
     expect(order).toEqual(["google_play", "stripe", "local_delete"]);
+  });
+});
+
+
+describe("account deletion retry after partial provider success", () => {
+  it("does not repeat a successful Google Play cancellation when Stripe fails and deletion is retried", async () => {
+    let autoRenewEnabled = true;
+    const googleClient = {
+      purchases: {
+        subscriptionsv2: {
+          get: vi.fn(async () => ({
+            data: {
+              subscriptionState: "SUBSCRIPTION_STATE_ACTIVE",
+              lineItems: [{ autoRenewingPlan: { get autoRenewEnabled() { return autoRenewEnabled; } } }],
+            },
+          })),
+          cancel: vi.fn(async () => {
+            autoRenewEnabled = false;
+            return {};
+          }),
+        },
+      },
+    } as unknown as androidpublisher_v3.Androidpublisher;
+    const deleteStripeCustomer = vi.fn()
+      .mockRejectedValueOnce(new Error("Stripe unavailable"))
+      .mockResolvedValueOnce(undefined);
+    const deleteLocalAccount = vi.fn();
+    const dependencies = {
+      stopGooglePlayRenewals: () => stopPlaySubscriptionRenewalsForSubscriptions(
+        [{ purchaseToken: "subscription-token" }],
+        "app.stop.example",
+        googleClient,
+      ),
+      deleteStripeCustomer,
+      deleteLocalAccount,
+    };
+
+    await expect(runAccountDeletionSteps(dependencies)).rejects.toMatchObject({
+      name: "AccountDeletionBillingError",
+      stage: "stripe",
+    });
+    expect(googleClient.purchases.subscriptionsv2.cancel).toHaveBeenCalledOnce();
+    expect(deleteLocalAccount).not.toHaveBeenCalled();
+
+    await expect(runAccountDeletionSteps(dependencies)).resolves.toBeUndefined();
+    expect(googleClient.purchases.subscriptionsv2.get).toHaveBeenCalledTimes(2);
+    expect(googleClient.purchases.subscriptionsv2.cancel).toHaveBeenCalledOnce();
+    expect(deleteStripeCustomer).toHaveBeenCalledTimes(2);
+    expect(deleteLocalAccount).toHaveBeenCalledOnce();
   });
 });
