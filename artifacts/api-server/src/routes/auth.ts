@@ -22,6 +22,7 @@ import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playe
 import { withPlayerBillingLock } from "../stripeStorage";
 import { stopPlaySubscriptionRenewalsForPlayer } from "../lib/playBillingService";
 import { runAccountDeletionSteps, AccountDeletionBillingError } from "../lib/accountDeletionBilling";
+import { createDeleteAccountHandler } from "./accountDeletionRoute";
 
 const router = Router();
 
@@ -1021,24 +1022,10 @@ router.get("/me", async (req: Request, res: Response) => {
 // always 200 so the client can fire it best-effort during logout without
 // caring about the result. The client also wipes its localStorage profile and
 // bridge token; this handles the cross-origin httpOnly cookie.
-router.post("/delete-account", async (req: Request, res: Response) => {
-  const host = req.headers.host;
-  const origin = req.headers.origin;
-  const referer = req.headers.referer;
-  let sameOrigin = false;
-  if (host && origin) {
-    try { sameOrigin = new URL(origin).host === host; } catch { sameOrigin = false; }
-  } else if (host && referer) {
-    try { sameOrigin = new URL(referer).host === host; } catch { sameOrigin = false; }
-  }
-  if (!sameOrigin) {
-    return res.status(403).json({ error: "Solicitud de origen no válido" });
-  }
-  const playerId = readPlayerId(req);
-  if (!playerId || !isLoggedInId(playerId)) {
-    return res.status(401).json({ error: "Authentication required" });
-  }
-
+router.post("/delete-account", createDeleteAccountHandler({
+  readPlayerId,
+  isLoggedInId,
+  execute: async (_req, res, playerId) => {
   try {
     return await withPlayerBillingLock(playerId, async () => {
     const rows = await db.execute(sql`
@@ -1245,7 +1232,8 @@ router.post("/delete-account", async (req: Request, res: Response) => {
     console.error("[auth/delete-account] error:", error);
     return res.status(500).json({ error: "No se pudo eliminar la cuenta. Inténtalo de nuevo." });
   }
-});
+  },
+}));
 
 router.post("/logout", (_req: Request, res: Response) => {
   clearPlayerToken(res);
