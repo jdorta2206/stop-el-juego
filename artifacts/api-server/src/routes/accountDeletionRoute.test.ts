@@ -1,5 +1,5 @@
 import express from "express";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import { createDeleteAccountHandler } from "./accountDeletionRoute";
 
