@@ -145,3 +145,33 @@ describe("account deletion retry after partial provider success", () => {
     expect(deleteLocalAccount).toHaveBeenCalledOnce();
   });
 });
+
+
+describe("account deletion without a player profile", () => {
+  it("skips only Stripe when no customer ID exists and still performs local cleanup", async () => {
+    const order: string[] = [];
+    const deleteCustomer = vi.fn(async (customerId: string) => {
+      order.push(`stripe:${customerId}`);
+    });
+    const deleteLocalAccount = vi.fn(async () => {
+      order.push("local_delete");
+    });
+
+    await runAccountDeletionSteps({
+      stopGooglePlayRenewals: async () => { order.push("google_play"); },
+      deleteStripeCustomer: () => deleteStripeCustomerIfPresent(undefined, deleteCustomer),
+      deleteLocalAccount,
+    });
+
+    expect(order).toEqual(["google_play", "local_delete"]);
+    expect(deleteCustomer).not.toHaveBeenCalled();
+    expect(deleteLocalAccount).toHaveBeenCalledOnce();
+  });
+
+  it("deletes the Stripe customer when an ID exists", async () => {
+    const deleteCustomer = vi.fn().mockResolvedValue(undefined);
+    await deleteStripeCustomerIfPresent("cus_test", deleteCustomer);
+    expect(deleteCustomer).toHaveBeenCalledOnce();
+    expect(deleteCustomer).toHaveBeenCalledWith("cus_test");
+  });
+});
