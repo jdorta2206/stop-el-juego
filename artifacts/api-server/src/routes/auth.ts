@@ -1070,8 +1070,8 @@ router.post("/delete-account", createDeleteAccountHandler({
         // Delete user-owned records even when the OAuth identity has no
         // player_scores profile row. Billing ledgers and revocation are handled
         // separately below/above.
-        await deletePl        await deletePlayerRelationshipRows(tx, playerId);
-RE host_id = ${playerId}`);
+        await deletePlayerOwnedRows(tx, playerId);
+        await deletePlayerRelationshipRows(tx, playerId);
   
         // Keep Google Play purchase ledgers but sever their link to the deleted
         // account and remove stored provider payloads that may contain PII.
