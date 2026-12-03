@@ -60,3 +60,36 @@ describe("account deletion billing sequence", () => {
     }
   });
 });
+
+
+describe("account deletion local cleanup gate", () => {
+  it("does not delete local account data when Google Play fails", async () => {
+    const deleteLocalAccount = vi.fn();
+    await expect(runAccountDeletionSteps({
+      stopGooglePlayRenewals: vi.fn().mockRejectedValue(new Error("Google unavailable")),
+      deleteStripeCustomer: vi.fn(),
+      deleteLocalAccount,
+    })).rejects.toMatchObject({ stage: "google_play" });
+    expect(deleteLocalAccount).not.toHaveBeenCalled();
+  });
+
+  it("does not delete local account data when Stripe fails", async () => {
+    const deleteLocalAccount = vi.fn();
+    await expect(runAccountDeletionSteps({
+      stopGooglePlayRenewals: vi.fn().mockResolvedValue(undefined),
+      deleteStripeCustomer: vi.fn().mockRejectedValue(new Error("Stripe unavailable")),
+      deleteLocalAccount,
+    })).rejects.toMatchObject({ stage: "stripe" });
+    expect(deleteLocalAccount).not.toHaveBeenCalled();
+  });
+
+  it("deletes local account data only after both billing steps succeed", async () => {
+    const order: string[] = [];
+    await runAccountDeletionSteps({
+      stopGooglePlayRenewals: async () => { order.push("google_play"); },
+      deleteStripeCustomer: async () => { order.push("stripe"); },
+      deleteLocalAccount: async () => { order.push("local_delete"); },
+    });
+    expect(order).toEqual(["google_play", "stripe", "local_delete"]);
+  });
+});
