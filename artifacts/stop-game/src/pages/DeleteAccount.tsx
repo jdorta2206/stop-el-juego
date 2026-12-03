@@ -9,10 +9,10 @@ export default function DeleteAccount() {
     e.preventDefault();
     const subject = encodeURIComponent("Eliminar mi cuenta — STOP! Juego de Palabras");
     const body = encodeURIComponent(
-      `Hola,\\n\\nQuiero solicitar la eliminación de mi cuenta y de los datos asociados al juego STOP.\\n\\n` +
-      `Email o nombre de usuario: ${email}\\n\\n` +
-      `Motivo (opcional): ${reason}\\n\\n` +
-      `Entiendo que la solicitud será revisada antes de ejecutar la eliminación.\\n\\nGracias.`
+      `Hola,\n\nQuiero solicitar la eliminación de mi cuenta y de los datos asociados al juego STOP.\n\n` +
+      `Email o nombre de usuario: ${email}\n\n` +
+      `Motivo (opcional): ${reason}\n\n` +
+      `Entiendo que la solicitud será revisada antes de ejecutar la eliminación.\n\nGracias.`
     );
     setPrepared(true);
     window.location.href = `mailto:dorynex@stopjuegodepalabras.com?subject=${subject}&body=${body}`;
@@ -65,6 +65,13 @@ export default function DeleteAccount() {
             >
               Gestionar mis suscripciones de Google Play
             </a>
+          </div>
+
+          <div>
+            <h2 className="text-xl font-bold text-white mb-2">Suscripciones de Stripe (Premium web)</h2>
+            <p className="text-white/70">
+              Si contrataste Premium desde la web mediante Stripe, enviar este correo no cancela por sí solo la suscripción ni confirma que la renovación se haya detenido. Indícalo en la solicitud y no consideres la suscripción cancelada hasta recibir confirmación del equipo. No incluyas datos de tarjeta ni información bancaria en el correo.
+            </p>
           </div>
 
           <div>
