@@ -1047,7 +1047,7 @@ router.post("/delete-account", createDeleteAccountHandler({
       await runAccountDeletionSteps({
         stopGooglePlayRenewals: () => stopPlaySubscriptionRenewalsForPlayer(playerId),
         deleteStripeCustomer: async () => {
-          if (!row.stripe_customer_id) return;
+          if (!row?.stripe_customer_id) return;
           const { getUncachableStripeClient } = await import("../stripeClient");
           const stripe = await getUncachableStripeClient();
           await stripe.customers.del(row.stripe_customer_id);
