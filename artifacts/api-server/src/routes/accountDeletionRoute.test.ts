@@ -1,10 +1,11 @@
 import express from "express";
+import type { Request, Response } from "express";
 import { describe, expect, it, vi } from "vitest";
 import type { AddressInfo } from "node:net";
 import { createDeleteAccountHandler } from "./accountDeletionRoute";
 
 async function withHttpRoute(
-  execute: (request: express.Request, response: express.Response, playerId: string) => Promise<void>,
+  execute: (request: Request, response: Response, playerId: string) => Promise<unknown>,
   authenticatedPlayerId: string | null,
   test: (url: string, execute: ReturnType<typeof vi.fn>) => Promise<void>,
 ) {
@@ -28,14 +29,12 @@ async function withHttpRoute(
   }
 }
 
-const validOrigin = { Origin: "http://127.0.0.1" };
-
 describe("account deletion HTTP boundary", () => {
   it("returns 401 without invoking deletion when no session exists", async () => {
     await withHttpRoute(async (_req, res) => {
       res.json({ ok: true, deleted: true });
     }, null, async (url, execute) => {
-      const response = await fetch(url, { method: "POST", headers: validOrigin });
+      const response = await fetch(url, { method: "POST", headers: { Origin: new URL(url).origin } });
       expect(response.status).toBe(401);
       expect(await response.json()).toMatchObject({ error: "Authentication required" });
       expect(execute).not.toHaveBeenCalled();
