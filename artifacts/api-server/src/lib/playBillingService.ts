@@ -466,19 +466,33 @@ export function shouldStopPlayRenewal(subscription: Record<string, any>): boolea
   if (
     state === "SUBSCRIPTION_STATE_CANCELED" ||
     state === "SUBSCRIPTION_STATE_EXPIRED" ||
-    state === "SUBSCRIPTION_STATE_PENDING"
+    state === "SUBSCRIPTION_STATE_PENDING" ||
+    state === "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED"
   ) {
     return false;
   }
 
-  if (subscription.prepaidPlan) return false;
+  // SubscriptionPurchaseV2 exposes plan details on each lineItems[] entry,
+  // not on the top-level resource. Google documents line items as uniformly
+  // prepaid or auto-renewing for a given subscription purchase.
+  const lineItems = subscription.lineItems;
+  if (!Array.isArray(lineItems) || lineItems.length === 0) {
+    throw new Error("Google Play returned an unsupported subscription plan state");
+  }
 
-  const autoRenewingPlan = subscription.autoRenewingPlan;
-  if (
-    autoRenewingPlan &&
-    typeof autoRenewingPlan.autoRenewEnabled === "boolean"
-  ) {
-    return autoRenewingPlan.autoRenewEnabled;
+  const hasPrepaidPlan = lineItems.some((item: any) => Boolean(item?.prepaidPlan));
+  const hasAutoRenewingPlan = lineItems.some((item: any) => Boolean(item?.autoRenewingPlan));
+  if (hasPrepaidPlan && hasAutoRenewingPlan) {
+    throw new Error("Google Play returned mixed subscription plan types");
+  }
+  if (hasPrepaidPlan) return false;
+
+  if (hasAutoRenewingPlan) {
+    const renewalStates = lineItems.map((item: any) => item?.autoRenewingPlan?.autoRenewEnabled);
+    if (renewalStates.some((enabled: unknown) => typeof enabled !== "boolean")) {
+      throw new Error("Google Play returned an unsupported auto-renewing plan state");
+    }
+    return renewalStates.some((enabled: boolean) => enabled);
   }
 
   throw new Error("Google Play returned an unsupported subscription plan state");
