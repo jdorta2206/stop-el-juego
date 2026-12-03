@@ -16,8 +16,10 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
   // billing/revocation tables which production deliberately preserves here.
   const ownedTables = [
     "admob_reward_requests",
+    "custom_category_packs",
     "game_history",
     "score_submission_claims",
+    "score_bonus_claims",
     "daily_results",
     "impossible_results",
     "push_subscriptions",
@@ -53,8 +55,10 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
     await pool.query(`
       CREATE TABLE public."${tableName}" (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.admob_reward_requests (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.custom_category_packs (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.game_history (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.score_submission_claims (id bigserial PRIMARY KEY, player_id text NOT NULL);
+      CREATE TABLE public.score_bonus_claims (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.daily_results (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.impossible_results (id bigserial PRIMARY KEY, player_id text NOT NULL);
       CREATE TABLE public.push_subscriptions (id bigserial PRIMARY KEY, player_id text NOT NULL);
