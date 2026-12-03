@@ -26,3 +26,13 @@ export async function runAccountDeletionBillingSteps(dependencies: {
     throw new AccountDeletionBillingError("stripe", error);
   }
 }
+
+
+export async function runAccountDeletionSteps(dependencies: {
+  stopGooglePlayRenewals: () => Promise<unknown>;
+  deleteStripeCustomer: () => Promise<unknown>;
+  deleteLocalAccount: () => Promise<unknown>;
+}): Promise<void> {
+  await runAccountDeletionBillingSteps(dependencies);
+  await dependencies.deleteLocalAccount();
+}
