@@ -22,6 +22,7 @@ import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playe
 import { withPlayerBillingLock } from "../stripeStorage";
 import { stopPlaySubscriptionRenewalsForPlayer } from "../lib/playBillingService";
 import { runAccountDeletionSteps, AccountDeletionBillingError, deleteStripeCustomerIfPresent } from "../lib/accountDeletionBilling";
+import { deletePlayerOwnedRows } from "../lib/playerDataCleanup";
 import { createDeleteAccountHandler } from "./accountDeletionRoute";
 
 const router = Router();
@@ -1066,25 +1067,11 @@ router.post("/delete-account", createDeleteAccountHandler({
         // The account may have no player_scores row. The durable revocation
         // above and the playerId-based cleanup below must still run.
   
-        // Delete user-owned records from every current/future table that uses
-        // player_id, except immutable billing ledgers retained for audit.
-        const tableRows = await tx.execute(sql`
-          SELECT table_schema, table_name
-          FROM information_schema.columns
-          WHERE column_name = 'player_id'
-            AND table_schema = 'public'
-            AND table_name NOT IN ('player_scores', 'play_subscriptions', 'play_product_purchases', 'revoked_player_ids')
-          GROUP BY table_schema, table_name
-        `);
-  
-        for (const table of tableRows.rows as Array<{ table_schema: string; table_name: string }>) {
-          const qualified = `"${table.table_schema.replace(/"/g, '""')}"."${table.table_name.replace(/"/g, '""')}"`;
-          const escapedPlayerId = playerId.replace(/'/g, "''");
-          await tx.execute(sql.raw(
-            `DELETE FROM ${qualified} WHERE "player_id" = '${escapedPlayerId}'`,
-          ));
-        }
-  
+        // Delete user-owned records even when the OAuth identity has no
+        // player_scores profile row. Billing ledgers and revocation are handled
+        // separately below/above.
+        await deletePlayerOwnedRows(tx, playerId);
+
         // player_challenges uses from_player_id/to_player_id rather than the
         // generic player_id column, so it is not covered by the purge above.
         // Remove both incoming and outgoing challenges before deleting the
