@@ -458,6 +458,83 @@ export async function updatePlaySubscriptionByToken(
   return { playerId: existing[0]?.playerId ?? null };
 }
 
+// ── Account deletion: stop Google Play renewals ───────────────────────────
+// Only auto-renewing subscriptions are canceled. Prepaid plans have no
+// renewal to stop, and one-time purchases live in a separate table.
+export function shouldStopPlayRenewal(subscription: Record<string, any>): boolean {
+  const state = String(subscription.subscriptionState ?? "");
+  if (
+    state === "SUBSCRIPTION_STATE_CANCELED" ||
+    state === "SUBSCRIPTION_STATE_EXPIRED" ||
+    state === "SUBSCRIPTION_STATE_PENDING"
+  ) {
+    return false;
+  }
+
+  if (subscription.prepaidPlan) return false;
+
+  const autoRenewingPlan = subscription.autoRenewingPlan;
+  if (
+    autoRenewingPlan &&
+    typeof autoRenewingPlan.autoRenewEnabled === "boolean"
+  ) {
+    return autoRenewingPlan.autoRenewEnabled;
+  }
+
+  throw new Error("Google Play returned an unsupported subscription plan state");
+}
+
+export async function stopPlaySubscriptionRenewalsForPlayer(
+  playerId: string,
+): Promise<{ canceled: number; skipped: number }> {
+  const subscriptions = await db
+    .select({ purchaseToken: playSubscriptionsTable.purchaseToken })
+    .from(playSubscriptionsTable)
+    .where(eq(playSubscriptionsTable.playerId, playerId));
+
+  if (subscriptions.length === 0) return { canceled: 0, skipped: 0 };
+
+  const packageName = getPackageName();
+  const client = await getClient();
+  if (!packageName || !client) {
+    throw new Error("Google Play Billing is not configured for account deletion");
+  }
+
+  let canceled = 0;
+  let skipped = 0;
+  for (const subscription of subscriptions) {
+    const purchaseToken = String(subscription.purchaseToken ?? "").trim();
+    if (!purchaseToken) {
+      throw new Error("Stored Google Play subscription is missing its purchase token");
+    }
+
+    // Always read the current provider state; the local RTDN ledger may be stale.
+    const current = await client.purchases.subscriptionsv2.get({
+      packageName,
+      token: purchaseToken,
+    });
+    const resource = (current.data ?? {}) as Record<string, any>;
+
+    if (!shouldStopPlayRenewal(resource)) {
+      skipped += 1;
+      continue;
+    }
+
+    await client.purchases.subscriptionsv2.cancel({
+      packageName,
+      token: purchaseToken,
+      requestBody: {
+        cancellationContext: {
+          cancellationType: "USER_REQUESTED_STOP_RENEWALS",
+        },
+      },
+    });
+    canceled += 1;
+  }
+
+  return { canceled, skipped };
+}
+
 export async function getActivePlaySubscriptionForPlayer(
   playerId: string,
 ): Promise<{ expiryTimeMs: number; productId: string } | null> {
