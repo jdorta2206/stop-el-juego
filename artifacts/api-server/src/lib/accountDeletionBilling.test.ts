@@ -5,6 +5,7 @@ import {
   AccountDeletionBillingError,
   runAccountDeletionBillingSteps,
   runAccountDeletionSteps,
+  deleteStripeCustomerIfPresent,
 } from "./accountDeletionBilling";
 
 describe("account deletion billing sequence", () => {
