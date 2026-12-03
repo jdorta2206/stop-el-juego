@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AccountDeletionBillingError,
   runAccountDeletionBillingSteps,
+  runAccountDeletionSteps,
 } from "./accountDeletionBilling";
 
 describe("account deletion billing sequence", () => {
