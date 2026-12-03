@@ -1038,11 +1038,9 @@ router.post("/delete-account", createDeleteAccountHandler({
       | { player_id: string; stripe_customer_id: string | null }
       | undefined;
 
-    if (!row) {
-      clearPlayerToken(res);
-      return res.json({ ok: true, deleted: false });
-    }
-
+    // OAuth sessions can exist without a player_scores row (for example,
+    // users who signed in but have never played). Still process billing,
+    // persist revocation and purge any records keyed by this playerId.
     // Billing and local cleanup share one tested sequence. Local deletion is
     // unreachable unless both external billing steps complete successfully.
     try {
@@ -1063,7 +1061,8 @@ router.post("/delete-account", createDeleteAccountHandler({
           WHERE player_id = ${playerId}
           FOR UPDATE
         `);
-        if (!locked.rows?.length) return;
+        // The account may have no player_scores row. The durable revocation
+        // above and the playerId-based cleanup below must still run.
   
         // Delete user-owned records from every current/future table that uses
         // player_id, except immutable billing ledgers retained for audit.
