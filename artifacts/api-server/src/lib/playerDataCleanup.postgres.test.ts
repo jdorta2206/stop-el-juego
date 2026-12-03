@@ -86,9 +86,10 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       );
     `);
 
-    for (const table of [tableName, ...ownedTables, ...excludedTables]) {
+    for (const table of [tableName, ...ownedTables, ...excludedTables.filter((name) => name !== "player_scores")]) {
       await pool.query(`INSERT INTO public."${table}" (player_id) VALUES ($1), ($2)`, [playerId, survivorId]);
     }
+    await pool.query("INSERT INTO public.player_scores (player_id) VALUES ($1)", [survivorId]);
 
     await pool.query(
       "INSERT INTO public.player_challenges (from_player_id, to_player_id) VALUES ($1, $2), ($3, $1), ($3, $4)",
@@ -133,7 +134,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       "SELECT 1 FROM public.player_scores WHERE player_id = $1 LIMIT 1",
       [playerId],
     );
-    expect(profile.rowCount).toBe(1);
+    expect(profile.rowCount).toBe(0);
 
     await db.transaction(async (tx) => {
       await deletePlayerOwnedRows(tx, playerId);
@@ -147,7 +148,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       expect(remaining.rows, `rows remaining in ${table}`).toEqual([{ player_id: survivorId }]);
     }
 
-    for (const table of excludedTables) {
+    for (const table of excludedTables.filter((name) => name !== "player_scores")) {
       const remaining = await pool.query(
         `SELECT player_id FROM public."${table}" ORDER BY player_id`,
       );
@@ -156,6 +157,8 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
         { player_id: survivorId },
       ]);
     }
+    const profiles = await pool.query("SELECT player_id FROM public.player_scores");
+    expect(profiles.rows).toEqual([{ player_id: survivorId }]);
 
     const challenges = await pool.query("SELECT from_player_id, to_player_id FROM public.player_challenges");
     expect(challenges.rows).toEqual([{ from_player_id: survivorId, to_player_id: `${survivorId}-other` }]);
