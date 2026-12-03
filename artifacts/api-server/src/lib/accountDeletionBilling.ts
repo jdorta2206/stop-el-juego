@@ -36,3 +36,17 @@ export async function runAccountDeletionSteps(dependencies: {
   await runAccountDeletionBillingSteps(dependencies);
   await dependencies.deleteLocalAccount();
 }
+
+
+/**
+ * OAuth identities may legitimately have no player_scores row and therefore
+ * no Stripe customer ID. In that case skip only the Stripe customer deletion;
+ * the surrounding account-deletion sequence must still continue.
+ */
+export async function deleteStripeCustomerIfPresent(
+  customerId: string | null | undefined,
+  deleteCustomer: (id: string) => Promise<unknown>,
+): Promise<void> {
+  if (!customerId) return;
+  await deleteCustomer(customerId);
+}
