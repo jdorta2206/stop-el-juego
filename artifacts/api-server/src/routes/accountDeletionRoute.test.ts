@@ -41,13 +41,13 @@ describe("account deletion HTTP boundary", () => {
     });
   });
 
-  it("preserves the Google Play billing failure response and does not continue", async () => {
+  it("returns the simulated Google Play billing failure response", async () => {
     await withHttpRoute(async (_req, res) => {
       res.status(502).json({
         error: "No se pudo confirmar la cancelación de la renovación de Google Play. Tu cuenta no se ha eliminado.",
       });
     }, "google_test", async (url, execute) => {
-      const response = await fetch(url, { method: "POST", headers: validOrigin });
+      const response = await fetch(url, { method: "POST", headers: { Origin: new URL(url).origin } });
       expect(response.status).toBe(502);
       expect(await response.json()).toMatchObject({ error: expect.stringContaining("Google Play") });
       expect(execute).toHaveBeenCalledOnce();
@@ -55,13 +55,13 @@ describe("account deletion HTTP boundary", () => {
     });
   });
 
-  it("preserves the Stripe billing failure response and does not report deletion", async () => {
+  it("returns the simulated Stripe billing failure response", async () => {
     await withHttpRoute(async (_req, res) => {
       res.status(502).json({
         error: "No se pudo completar la cancelación de la suscripción. Tu cuenta no se ha eliminado.",
       });
     }, "google_test", async (url, execute) => {
-      const response = await fetch(url, { method: "POST", headers: validOrigin });
+      const response = await fetch(url, { method: "POST", headers: { Origin: new URL(url).origin } });
       expect(response.status).toBe(502);
       expect(await response.json()).toMatchObject({ error: expect.stringContaining("suscripción") });
       expect(execute).toHaveBeenCalledOnce();
@@ -73,7 +73,7 @@ describe("account deletion HTTP boundary", () => {
       expect(playerId).toBe("google_test");
       res.status(200).json({ ok: true, deleted: true });
     }, "google_test", async (url, execute) => {
-      const response = await fetch(url, { method: "POST", headers: validOrigin });
+      const response = await fetch(url, { method: "POST", headers: { Origin: new URL(url).origin } });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ ok: true, deleted: true });
       expect(execute).toHaveBeenCalledOnce();
