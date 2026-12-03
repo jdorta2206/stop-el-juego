@@ -21,6 +21,7 @@ import { eq, sql } from "drizzle-orm";
 import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playerRevocation";
 import { withPlayerBillingLock } from "../stripeStorage";
 import { stopPlaySubscriptionRenewalsForPlayer } from "../lib/playBillingService";
+import { runAccountDeletionBillingSteps, AccountDeletionBillingError } from "../lib/accountDeletionBilling";
 
 const router = Router();
 
@@ -1055,31 +1056,27 @@ router.post("/delete-account", async (req: Request, res: Response) => {
       return res.json({ ok: true, deleted: false });
     }
 
-    // Stop Google Play renewals before touching Stripe or deleting local data.
-    // The helper reads each current purchaseToken from Google, skips prepaid
-    // and already-canceled subscriptions, and throws on any uncertain failure.
+    // Complete external billing steps before deleting any local account data.
     try {
-      await stopPlaySubscriptionRenewalsForPlayer(playerId);
-    } catch (playError) {
-      console.error("[auth/delete-account] Google Play cancellation failed:", playError);
-      return res.status(502).json({
-        error: "No se pudo confirmar la cancelación de la renovación de Google Play. Tu cuenta no se ha eliminado.",
+      await runAccountDeletionBillingSteps({
+        stopGooglePlayRenewals: () => stopPlaySubscriptionRenewalsForPlayer(playerId),
+        deleteStripeCustomer: async () => {
+          if (!row.stripe_customer_id) return;
+          const { getUncachableStripeClient } = await import("../stripeClient");
+          const stripe = await getUncachableStripeClient();
+          await stripe.customers.del(row.stripe_customer_id);
+        },
       });
-    }
-
-    // Cancel/delete the Stripe customer before removing the local account so
-    // an active web subscription cannot survive the account deletion.
-    if (row.stripe_customer_id) {
-      try {
-        const { getUncachableStripeClient } = await import("../stripeClient");
-        const stripe = await getUncachableStripeClient();
-        await stripe.customers.del(row.stripe_customer_id);
-      } catch (stripeError) {
-        console.error("[auth/delete-account] Stripe customer deletion failed:", stripeError);
+    } catch (billingError) {
+      if (billingError instanceof AccountDeletionBillingError) {
+        console.error("[auth/delete-account] billing step failed:", billingError.stage, billingError.cause);
         return res.status(502).json({
-          error: "No se pudo completar la cancelación de la suscripción. Tu cuenta no se ha eliminado.",
+          error: billingError.stage === "google_play"
+            ? "No se pudo confirmar la cancelación de la renovación de Google Play. Tu cuenta no se ha eliminado."
+            : "No se pudo completar la cancelación de la suscripción. Tu cuenta no se ha eliminado.",
         });
       }
+      throw billingError;
     }
 
     await db.transaction(async (tx) => {
