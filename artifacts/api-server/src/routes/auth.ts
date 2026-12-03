@@ -21,7 +21,7 @@ import { eq, sql } from "drizzle-orm";
 import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playerRevocation";
 import { withPlayerBillingLock } from "../stripeStorage";
 import { stopPlaySubscriptionRenewalsForPlayer } from "../lib/playBillingService";
-import { runAccountDeletionBillingSteps, AccountDeletionBillingError } from "../lib/accountDeletionBilling";
+import { runAccountDeletionSteps, AccountDeletionBillingError } from "../lib/accountDeletionBilling";
 
 const router = Router();
 
@@ -1056,15 +1056,173 @@ router.post("/delete-account", async (req: Request, res: Response) => {
       return res.json({ ok: true, deleted: false });
     }
 
-    // Complete external billing steps before deleting any local account data.
+    // Billing and local cleanup share one tested sequence. Local deletion is
+    // unreachable unless both external billing steps complete successfully.
     try {
-      await runAccountDeletionBillingSteps({
+      await runAccountDeletionSteps({
         stopGooglePlayRenewals: () => stopPlaySubscriptionRenewalsForPlayer(playerId),
         deleteStripeCustomer: async () => {
           if (!row.stripe_customer_id) return;
           const { getUncachableStripeClient } = await import("../stripeClient");
           const stripe = await getUncachableStripeClient();
           await stripe.customers.del(row.stripe_customer_id);
+        },
+        deleteLocalAccount: async () => {
+      await db.transaction(async (tx) => {
+        await revokePlayerId(playerId, tx);
+        const locked = await tx.execute(sql`
+          SELECT player_id
+          FROM player_scores
+          WHERE player_id = ${playerId}
+          FOR UPDATE
+        `);
+        if (!locked.rows?.length) return;
+  
+        // Delete user-owned records from every current/future table that uses
+        // player_id, except immutable billing ledgers retained for audit.
+        const tableRows = await tx.execute(sql`
+          SELECT table_schema, table_name
+          FROM information_schema.columns
+          WHERE column_name = 'player_id'
+            AND table_schema = 'public'
+            AND table_name NOT IN ('player_scores', 'play_subscriptions', 'play_product_purchases', 'revoked_player_ids')
+          GROUP BY table_schema, table_name
+        `);
+  
+        for (const table of tableRows.rows as Array<{ table_schema: string; table_name: string }>) {
+          const qualified = `"${table.table_schema.replace(/"/g, '""')}"."${table.table_name.replace(/"/g, '""')}"`;
+          const escapedPlayerId = playerId.replace(/'/g, "''");
+          await tx.execute(sql.raw(
+            `DELETE FROM ${qualified} WHERE "player_id" = '${escapedPlayerId}'`,
+          ));
+        }
+  
+        // player_challenges uses from_player_id/to_player_id rather than the
+        // generic player_id column, so it is not covered by the purge above.
+        // Remove both incoming and outgoing challenges before deleting the
+        // account, otherwise a deleted player can remain in pending/history
+        // challenge records.
+        await tx.execute(sql`
+          DELETE FROM player_challenges
+          WHERE from_player_id = ${playerId} OR to_player_id = ${playerId}
+        `);
+  
+        // Follows uses follower_id/followed_id rather than player_id, so it is
+        // not covered by the generic player_id purge above. Remove both sides
+        // of the relationship to avoid orphaned references to a deleted account.
+        await tx.execute(sql`
+          DELETE FROM follows
+          WHERE follower_id = ${playerId} OR followed_id = ${playerId}
+        `);
+  
+        // A room/tournament can also retain non-host participants only inside
+        // players_json (and tournaments additionally in bracket_json). Remove
+        // the deleted player from those blobs while holding the row lock so a
+        // concurrent join/leave cannot reintroduce the stale identity.
+        const roomRows = await tx.execute(sql`
+          SELECT id, players_json
+          FROM rooms
+          WHERE host_id <> ${playerId}
+            AND players_json LIKE ${"%" + playerId + "%"}
+          FOR UPDATE
+        `);
+        for (const room of roomRows.rows as Array<{ id: number; players_json: string }>) {
+          let players: any[] = [];
+          try {
+            const parsed = JSON.parse(room.players_json);
+            players = Array.isArray(parsed) ? parsed : [];
+          } catch {
+            continue;
+          }
+          const filtered = players.filter((p) => p?.playerId !== playerId);
+          if (filtered.length !== players.length) {
+            await tx.execute(sql`
+              UPDATE rooms
+              SET players_json = ${JSON.stringify(filtered)}, updated_at = NOW()
+              WHERE id = ${room.id}
+            `);
+          }
+        }
+  
+        const tournamentRows = await tx.execute(sql`
+          SELECT id, players_json, bracket_json
+          FROM tournaments
+          WHERE host_id <> ${playerId}
+            AND (players_json LIKE ${"%" + playerId + "%"} OR bracket_json LIKE ${"%" + playerId + "%"})
+          FOR UPDATE
+        `);
+        for (const tournament of tournamentRows.rows as Array<{
+          id: number;
+          players_json: string;
+          bracket_json: string | null;
+        }>) {
+          let players: any[] = [];
+          try {
+            const parsed = JSON.parse(tournament.players_json);
+            players = Array.isArray(parsed) ? parsed : [];
+          } catch {}
+  
+          const filteredPlayers = players.filter((p) => p?.playerId !== playerId);
+          let bracket = null as any;
+          try {
+            bracket = tournament.bracket_json ? JSON.parse(tournament.bracket_json) : null;
+          } catch {}
+  
+          let bracketChanged = false;
+          const scrub = (value: any): any => {
+            if (Array.isArray(value)) return value.map(scrub);
+            if (!value || typeof value !== "object") return value;
+            const obj = value as Record<string, any>;
+            const out: Record<string, any> = {};
+            const p1Removed = obj.p1Id === playerId;
+            const p2Removed = obj.p2Id === playerId;
+            const winnerRemoved = obj.winnerId === playerId;
+            if (p1Removed || p2Removed || winnerRemoved) bracketChanged = true;
+            for (const [key, val] of Object.entries(obj)) {
+              if (key === "p1Id" && p1Removed) out[key] = null;
+              else if (key === "p2Id" && p2Removed) out[key] = null;
+              else if (key === "winnerId" && winnerRemoved) out[key] = null;
+              else if (key === "p1Name" && p1Removed) out[key] = "TBD";
+              else if (key === "p2Name" && p2Removed) out[key] = "TBD";
+              else if (key === "winnerName" && winnerRemoved) out[key] = null;
+              else out[key] = scrub(val);
+            }
+            return out;
+          };
+          const cleanedBracket = bracket ? scrub(bracket) : bracket;
+  
+          if (filteredPlayers.length !== players.length || bracketChanged) {
+            await tx.execute(sql`
+              UPDATE tournaments
+              SET players_json = ${JSON.stringify(filteredPlayers)},
+                  bracket_json = ${cleanedBracket == null ? null : JSON.stringify(cleanedBracket)},
+                  updated_at = NOW()
+              WHERE id = ${tournament.id}
+            `);
+          }
+        }
+  
+        // Hosts are removed entirely; participant references above are scrubbed
+        // before these host-owned rows are deleted.
+        await tx.execute(sql`DELETE FROM rooms WHERE host_id = ${playerId}`);
+        await tx.execute(sql`DELETE FROM tournaments WHERE host_id = ${playerId}`);
+  
+        // Keep Google Play purchase ledgers but sever their link to the deleted
+        // account and remove stored provider payloads that may contain PII.
+        const deletedId = sql`CONCAT('deleted_', LEFT(md5(${playerId} || ${Date.now()}::text), 24))`;
+        await tx.execute(sql`
+          UPDATE play_subscriptions
+          SET player_id = ${deletedId}, raw_json = '{}', updated_at = NOW()
+          WHERE player_id = ${playerId}
+        `);
+        await tx.execute(sql`
+          UPDATE play_product_purchases
+          SET player_id = ${deletedId}, raw_json = '{}', updated_at = NOW()
+          WHERE player_id = ${playerId}
+        `);
+  
+        await tx.execute(sql`DELETE FROM player_scores WHERE player_id = ${playerId}`);
+      });
         },
       });
     } catch (billingError) {
@@ -1078,162 +1236,6 @@ router.post("/delete-account", async (req: Request, res: Response) => {
       }
       throw billingError;
     }
-
-    await db.transaction(async (tx) => {
-      await revokePlayerId(playerId, tx);
-      const locked = await tx.execute(sql`
-        SELECT player_id
-        FROM player_scores
-        WHERE player_id = ${playerId}
-        FOR UPDATE
-      `);
-      if (!locked.rows?.length) return;
-
-      // Delete user-owned records from every current/future table that uses
-      // player_id, except immutable billing ledgers retained for audit.
-      const tableRows = await tx.execute(sql`
-        SELECT table_schema, table_name
-        FROM information_schema.columns
-        WHERE column_name = 'player_id'
-          AND table_schema = 'public'
-          AND table_name NOT IN ('player_scores', 'play_subscriptions', 'play_product_purchases', 'revoked_player_ids')
-        GROUP BY table_schema, table_name
-      `);
-
-      for (const table of tableRows.rows as Array<{ table_schema: string; table_name: string }>) {
-        const qualified = `"${table.table_schema.replace(/"/g, '""')}"."${table.table_name.replace(/"/g, '""')}"`;
-        const escapedPlayerId = playerId.replace(/'/g, "''");
-        await tx.execute(sql.raw(
-          `DELETE FROM ${qualified} WHERE "player_id" = '${escapedPlayerId}'`,
-        ));
-      }
-
-      // player_challenges uses from_player_id/to_player_id rather than the
-      // generic player_id column, so it is not covered by the purge above.
-      // Remove both incoming and outgoing challenges before deleting the
-      // account, otherwise a deleted player can remain in pending/history
-      // challenge records.
-      await tx.execute(sql`
-        DELETE FROM player_challenges
-        WHERE from_player_id = ${playerId} OR to_player_id = ${playerId}
-      `);
-
-      // Follows uses follower_id/followed_id rather than player_id, so it is
-      // not covered by the generic player_id purge above. Remove both sides
-      // of the relationship to avoid orphaned references to a deleted account.
-      await tx.execute(sql`
-        DELETE FROM follows
-        WHERE follower_id = ${playerId} OR followed_id = ${playerId}
-      `);
-
-      // A room/tournament can also retain non-host participants only inside
-      // players_json (and tournaments additionally in bracket_json). Remove
-      // the deleted player from those blobs while holding the row lock so a
-      // concurrent join/leave cannot reintroduce the stale identity.
-      const roomRows = await tx.execute(sql`
-        SELECT id, players_json
-        FROM rooms
-        WHERE host_id <> ${playerId}
-          AND players_json LIKE ${"%" + playerId + "%"}
-        FOR UPDATE
-      `);
-      for (const room of roomRows.rows as Array<{ id: number; players_json: string }>) {
-        let players: any[] = [];
-        try {
-          const parsed = JSON.parse(room.players_json);
-          players = Array.isArray(parsed) ? parsed : [];
-        } catch {
-          continue;
-        }
-        const filtered = players.filter((p) => p?.playerId !== playerId);
-        if (filtered.length !== players.length) {
-          await tx.execute(sql`
-            UPDATE rooms
-            SET players_json = ${JSON.stringify(filtered)}, updated_at = NOW()
-            WHERE id = ${room.id}
-          `);
-        }
-      }
-
-      const tournamentRows = await tx.execute(sql`
-        SELECT id, players_json, bracket_json
-        FROM tournaments
-        WHERE host_id <> ${playerId}
-          AND (players_json LIKE ${"%" + playerId + "%"} OR bracket_json LIKE ${"%" + playerId + "%"})
-        FOR UPDATE
-      `);
-      for (const tournament of tournamentRows.rows as Array<{
-        id: number;
-        players_json: string;
-        bracket_json: string | null;
-      }>) {
-        let players: any[] = [];
-        try {
-          const parsed = JSON.parse(tournament.players_json);
-          players = Array.isArray(parsed) ? parsed : [];
-        } catch {}
-
-        const filteredPlayers = players.filter((p) => p?.playerId !== playerId);
-        let bracket = null as any;
-        try {
-          bracket = tournament.bracket_json ? JSON.parse(tournament.bracket_json) : null;
-        } catch {}
-
-        let bracketChanged = false;
-        const scrub = (value: any): any => {
-          if (Array.isArray(value)) return value.map(scrub);
-          if (!value || typeof value !== "object") return value;
-          const obj = value as Record<string, any>;
-          const out: Record<string, any> = {};
-          const p1Removed = obj.p1Id === playerId;
-          const p2Removed = obj.p2Id === playerId;
-          const winnerRemoved = obj.winnerId === playerId;
-          if (p1Removed || p2Removed || winnerRemoved) bracketChanged = true;
-          for (const [key, val] of Object.entries(obj)) {
-            if (key === "p1Id" && p1Removed) out[key] = null;
-            else if (key === "p2Id" && p2Removed) out[key] = null;
-            else if (key === "winnerId" && winnerRemoved) out[key] = null;
-            else if (key === "p1Name" && p1Removed) out[key] = "TBD";
-            else if (key === "p2Name" && p2Removed) out[key] = "TBD";
-            else if (key === "winnerName" && winnerRemoved) out[key] = null;
-            else out[key] = scrub(val);
-          }
-          return out;
-        };
-        const cleanedBracket = bracket ? scrub(bracket) : bracket;
-
-        if (filteredPlayers.length !== players.length || bracketChanged) {
-          await tx.execute(sql`
-            UPDATE tournaments
-            SET players_json = ${JSON.stringify(filteredPlayers)},
-                bracket_json = ${cleanedBracket == null ? null : JSON.stringify(cleanedBracket)},
-                updated_at = NOW()
-            WHERE id = ${tournament.id}
-          `);
-        }
-      }
-
-      // Hosts are removed entirely; participant references above are scrubbed
-      // before these host-owned rows are deleted.
-      await tx.execute(sql`DELETE FROM rooms WHERE host_id = ${playerId}`);
-      await tx.execute(sql`DELETE FROM tournaments WHERE host_id = ${playerId}`);
-
-      // Keep Google Play purchase ledgers but sever their link to the deleted
-      // account and remove stored provider payloads that may contain PII.
-      const deletedId = sql`CONCAT('deleted_', LEFT(md5(${playerId} || ${Date.now()}::text), 24))`;
-      await tx.execute(sql`
-        UPDATE play_subscriptions
-        SET player_id = ${deletedId}, raw_json = '{}', updated_at = NOW()
-        WHERE player_id = ${playerId}
-      `);
-      await tx.execute(sql`
-        UPDATE play_product_purchases
-        SET player_id = ${deletedId}, raw_json = '{}', updated_at = NOW()
-        WHERE player_id = ${playerId}
-      `);
-
-      await tx.execute(sql`DELETE FROM player_scores WHERE player_id = ${playerId}`);
-    });
 
     markPlayerRevoked(playerId);
     clearPlayerToken(res);
