@@ -1058,7 +1058,7 @@ router.post("/delete-account", createDeleteAccountHandler({
         deleteLocalAccount: async () => {
       await db.transaction(async (tx) => {
         await revokePlayerId(playerId, tx);
-        const locked = await tx.execute(sql`
+        await tx.execute(sql`
           SELECT player_id
           FROM player_scores
           WHERE player_id = ${playerId}
