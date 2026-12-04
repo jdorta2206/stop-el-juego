@@ -190,4 +190,59 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       winnerName: null,
     }]);
   });
+
+  
+  it("rolls back relationship cleanup when room participant JSON is malformed", async () => {
+    const malformedPlayerId = `${playerId}-malformed-room`;
+    await pool.query(
+      "INSERT INTO public.follows (follower_id, followed_id) VALUES ($1, $2)",
+      [malformedPlayerId, survivorId],
+    );
+    await pool.query(
+      "INSERT INTO public.rooms (host_id, players_json) VALUES ($1, $2)",
+      [survivorId, `[{"playerId":"${malformedPlayerId}"`],
+    );
+
+    await expect(db.transaction(async (tx) => {
+      await deletePlayerRelationshipRows(tx, malformedPlayerId);
+    })).rejects.toThrow("rooms.players_json contains invalid JSON");
+
+    const follow = await pool.query(
+      "SELECT follower_id FROM public.follows WHERE follower_id = $1",
+      [malformedPlayerId],
+    );
+    expect(follow.rowCount).toBe(1);
+    const room = await pool.query(
+      "SELECT players_json FROM public.rooms WHERE players_json LIKE $1",
+      [`%${malformedPlayerId}%`],
+    );
+    expect(room.rowCount).toBe(1);
+  });
+
+  it("rolls back relationship cleanup when tournament JSON is malformed", async () => {
+    const malformedPlayerId = `${playerId}-malformed-tournament`;
+    await pool.query(
+      "INSERT INTO public.follows (follower_id, followed_id) VALUES ($1, $2)",
+      [malformedPlayerId, survivorId],
+    );
+    await pool.query(
+      "INSERT INTO public.tournaments (host_id, players_json, bracket_json) VALUES ($1, $2, $3)",
+      [survivorId, JSON.stringify([{ playerId: malformedPlayerId }]), "[{invalid"],
+    );
+
+    await expect(db.transaction(async (tx) => {
+      await deletePlayerRelationshipRows(tx, malformedPlayerId);
+    })).rejects.toThrow("tournaments.bracket_json contains invalid JSON");
+
+    const follow = await pool.query(
+      "SELECT follower_id FROM public.follows WHERE follower_id = $1",
+      [malformedPlayerId],
+    );
+    expect(follow.rowCount).toBe(1);
+    const tournament = await pool.query(
+      "SELECT bracket_json FROM public.tournaments WHERE bracket_json = $1",
+      ["[{invalid"],
+    );
+    expect(tournament.rowCount).toBe(1);
+  });
 });
