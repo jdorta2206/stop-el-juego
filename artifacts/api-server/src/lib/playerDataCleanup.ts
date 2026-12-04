@@ -70,12 +70,13 @@ const roomRows = await tx.execute(sql`
   FOR UPDATE
 `);
 for (const room of roomRows.rows as Array<{ id: number; players_json: string }>) {
-  let players: any[] = [];
+  let players: any[];
   try {
-    const parsed = JSON.parse(room.players_json);
-    players = Array.isArray(parsed) ? parsed : [];
+    const parsed: unknown = JSON.parse(room.players_json);
+    if (!Array.isArray(parsed)) throw new Error("Expected an array");
+    players = parsed;
   } catch {
-    continue;
+    throw new Error("Cannot safely delete account: rooms.players_json contains invalid JSON");
   }
   const filtered = players.filter((p) => p?.playerId !== playerId);
   if (filtered.length !== players.length) {
@@ -99,17 +100,24 @@ for (const tournament of tournamentRows.rows as Array<{
   players_json: string;
   bracket_json: string | null;
 }>) {
-  let players: any[] = [];
+  let players: any[];
   try {
-    const parsed = JSON.parse(tournament.players_json);
-    players = Array.isArray(parsed) ? parsed : [];
-  } catch {}
+    const parsed: unknown = JSON.parse(tournament.players_json);
+    if (!Array.isArray(parsed)) throw new Error("Expected an array");
+    players = parsed;
+  } catch {
+    throw new Error("Cannot safely delete account: tournaments.players_json contains invalid JSON");
+  }
   
   const filteredPlayers = players.filter((p) => p?.playerId !== playerId);
-  let bracket = null as any;
-  try {
-    bracket = tournament.bracket_json ? JSON.parse(tournament.bracket_json) : null;
-  } catch {}
+  let bracket: unknown = null;
+  if (tournament.bracket_json !== null) {
+    try {
+      bracket = JSON.parse(tournament.bracket_json);
+    } catch {
+      throw new Error("Cannot safely delete account: tournaments.bracket_json contains invalid JSON");
+    }
+  }
   
   let bracketChanged = false;
   const scrub = (value: any): any => {
