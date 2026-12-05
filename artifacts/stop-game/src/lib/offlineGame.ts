@@ -448,9 +448,18 @@ export async function adoptGuestScoreAfterAuth(player: {
     }
 
     if (!writePendingGuestScores(remaining)) return adopted;
-    sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
-    sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
-    sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+
+    // If any score for this OAuth guest could not be moved to the durable
+    // outbox, preserve the completed handoff markers. The next startup or
+    // online retry can then resume instead of stranding the remaining score.
+    const hasRetryableScores = remaining.some((item) =>
+      item?.guestPlayerId === oauthGuestId && isRecoverableGuestScore(item, Date.now())
+    );
+    if (!hasRetryableScores) {
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+      sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+    }
     return adopted;
   } catch {
     // Storage restrictions must not break app startup or discard pending scores.
