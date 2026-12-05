@@ -218,18 +218,25 @@ function ScoreOutboxHandler() {
         // through this OAuth round-trip; then flush it under the new account.
         await adoptGuestScoreAfterAuth(player);
         await flushScoreOutbox(async (payload) => {
-          const response = await fetch(getApiUrl() + "/api/ranking/scores", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", ...authHeaders() },
-            credentials: "include",
-            body: JSON.stringify(payload),
-          });
-          if (!response.ok) {
-            throw Object.assign(new Error("score-sync-" + response.status), {
-              status: response.status,
+          const controller = new AbortController();
+          const timeout = window.setTimeout(() => controller.abort(), 15_000);
+          try {
+            const response = await fetch(getApiUrl() + "/api/ranking/scores", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...authHeaders() },
+              credentials: "include",
+              signal: controller.signal,
+              body: JSON.stringify(payload),
             });
+            if (!response.ok) {
+              throw Object.assign(new Error("score-sync-" + response.status), {
+                status: response.status,
+              });
+            }
+            return response.json();
+          } finally {
+            window.clearTimeout(timeout);
           }
-          return response.json();
         }, player.id);
       })();
     };
