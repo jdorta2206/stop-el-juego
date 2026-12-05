@@ -458,6 +458,105 @@ export async function updatePlaySubscriptionByToken(
   return { playerId: existing[0]?.playerId ?? null };
 }
 
+// ── Account deletion: stop Google Play renewals ───────────────────────────
+// Only auto-renewing subscriptions are canceled. Prepaid plans have no
+// renewal to stop, and one-time purchases live in a separate table.
+export function shouldStopPlayRenewal(subscription: Record<string, any>): boolean {
+  const state = String(subscription.subscriptionState ?? "");
+  if (
+    state === "SUBSCRIPTION_STATE_CANCELED" ||
+    state === "SUBSCRIPTION_STATE_EXPIRED" ||
+    state === "SUBSCRIPTION_STATE_PENDING" ||
+    state === "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED"
+  ) {
+    return false;
+  }
+
+  // SubscriptionPurchaseV2 exposes plan details on each lineItems[] entry,
+  // not on the top-level resource. Google documents line items as uniformly
+  // prepaid or auto-renewing for a given subscription purchase.
+  const lineItems = subscription.lineItems;
+  if (!Array.isArray(lineItems) || lineItems.length === 0) {
+    throw new Error("Google Play returned an unsupported subscription plan state");
+  }
+
+  const hasPrepaidPlan = lineItems.some((item: any) => Boolean(item?.prepaidPlan));
+  const hasAutoRenewingPlan = lineItems.some((item: any) => Boolean(item?.autoRenewingPlan));
+  if (hasPrepaidPlan && hasAutoRenewingPlan) {
+    throw new Error("Google Play returned mixed subscription plan types");
+  }
+  if (hasPrepaidPlan) return false;
+
+  if (hasAutoRenewingPlan) {
+    const renewalStates = lineItems.map((item: any) => item?.autoRenewingPlan?.autoRenewEnabled);
+    if (renewalStates.some((enabled: unknown) => typeof enabled !== "boolean")) {
+      throw new Error("Google Play returned an unsupported auto-renewing plan state");
+    }
+    return renewalStates.some((enabled: boolean) => enabled);
+  }
+
+  throw new Error("Google Play returned an unsupported subscription plan state");
+}
+
+export async function stopPlaySubscriptionRenewalsForSubscriptions(
+  subscriptions: Array<{ purchaseToken: string | null }>,
+  packageName: string,
+  client: androidpublisher_v3.Androidpublisher,
+): Promise<{ canceled: number; skipped: number }> {
+  let canceled = 0;
+  let skipped = 0;
+  for (const subscription of subscriptions) {
+    const purchaseToken = String(subscription.purchaseToken ?? "").trim();
+    if (!purchaseToken) {
+      throw new Error("Stored Google Play subscription is missing its purchase token");
+    }
+
+    // Always read the current provider state; the local RTDN ledger may be stale.
+    const current = await client.purchases.subscriptionsv2.get({
+      packageName,
+      token: purchaseToken,
+    });
+    const resource = (current.data ?? {}) as Record<string, any>;
+
+    if (!shouldStopPlayRenewal(resource)) {
+      skipped += 1;
+      continue;
+    }
+
+    await client.purchases.subscriptionsv2.cancel({
+      packageName,
+      token: purchaseToken,
+      requestBody: {
+        cancellationContext: {
+          cancellationType: "USER_REQUESTED_STOP_RENEWALS",
+        },
+      },
+    });
+    canceled += 1;
+  }
+
+  return { canceled, skipped };
+}
+
+export async function stopPlaySubscriptionRenewalsForPlayer(
+  playerId: string,
+): Promise<{ canceled: number; skipped: number }> {
+  const subscriptions = await db
+    .select({ purchaseToken: playSubscriptionsTable.purchaseToken })
+    .from(playSubscriptionsTable)
+    .where(eq(playSubscriptionsTable.playerId, playerId));
+
+  if (subscriptions.length === 0) return { canceled: 0, skipped: 0 };
+
+  const packageName = getPackageName();
+  const client = await getClient();
+  if (!packageName || !client) {
+    throw new Error("Google Play Billing is not configured for account deletion");
+  }
+
+  return stopPlaySubscriptionRenewalsForSubscriptions(subscriptions, packageName, client);
+}
+
 export async function getActivePlaySubscriptionForPlayer(
   playerId: string,
 ): Promise<{ expiryTimeMs: number; productId: string } | null> {
