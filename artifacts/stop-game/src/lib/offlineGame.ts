@@ -368,6 +368,7 @@ function isRecoverableGuestScore(pending: PendingGuestScore, now: number): boole
 }
 
 export function saveGuestScoreForAuth(payload: OutboxScorePayload, guestPlayerId: string): boolean {
+  const now = Date.now();
   if (
     !payload || typeof guestPlayerId !== "string" || !guestPlayerId.trim() ||
     guestPlayerId.length > 160 || payload.playerId !== guestPlayerId ||
@@ -384,7 +385,6 @@ export function saveGuestScoreForAuth(payload: OutboxScorePayload, guestPlayerId
     !Number.isFinite(payload.score) || payload.score <= 0
   ) return false;
 
-  const now = Date.now();
   const pending: PendingGuestScore = {
     guestPlayerId,
     payload: { ...payload, scoreTokens: [...payload.scoreTokens] },
