@@ -235,6 +235,16 @@ export function validateRoundOffline(req: OfflineValidateRequest): OfflineValida
 // al principio de la cola.
 
 const OUTBOX_KEY = "stop-score-outbox-v1";
+const PENDING_GUEST_SCORE_KEY = "stop-pending-guest-score-v1";
+const GUEST_SCORE_OAUTH_STARTED_KEY = "stop_guest_score_oauth_started";
+const GUEST_SCORE_OAUTH_COMPLETED_KEY = "stop_guest_score_oauth_completed";
+const SCORE_VOUCHER_TTL_MS = 30 * 60 * 1000;
+
+type PendingGuestScore = {
+  guestPlayerId: string;
+  payload: OutboxScorePayload;
+  createdAt: number;
+};
 
 export type OutboxScorePayload = {
   submissionId?: string;
@@ -268,12 +278,13 @@ function readOutbox(): OutboxEntry[] {
   }
 }
 
-function writeOutbox(entries: OutboxEntry[]) {
+function writeOutbox(entries: OutboxEntry[]): boolean {
   try {
     if (entries.length === 0) localStorage.removeItem(OUTBOX_KEY);
     else localStorage.setItem(OUTBOX_KEY, JSON.stringify(entries));
+    return true;
   } catch {
-    // Storage disabled / quota — nothing we can do; we'll just lose retries.
+    return false;
   }
 }
 
@@ -297,10 +308,89 @@ export async function enqueueScoreOutbox(payload: OutboxScorePayload): Promise<O
   };
   return withOutboxLock(async () => {
     const cur = readOutbox();
-    cur.push(entry);
-    writeOutbox(cur);
+    const duplicate = cur.find((item) =>
+      item.payload?.playerId === entry.payload.playerId &&
+      item.payload?.submissionId === entry.payload.submissionId
+    );
+    if (duplicate) return duplicate;
+    if (!writeOutbox([...cur, entry])) throw new Error("SCORE_OUTBOX_STORAGE_UNAVAILABLE");
     return entry;
   });
+}
+
+export function saveGuestScoreForAuth(payload: OutboxScorePayload, guestPlayerId: string): boolean {
+  if (
+    !payload || typeof payload.submissionId !== "string" ||
+    !/^[A-Za-z0-9._:-]{8,160}$/.test(payload.submissionId) ||
+    !Array.isArray(payload.scoreTokens) || payload.scoreTokens.length === 0 ||
+    !payload.scoreTokens.every((token) => typeof token === "string" && token.length > 0) ||
+    !Number.isFinite(payload.score) || payload.score <= 0
+  ) return false;
+  const pending: PendingGuestScore = {
+    guestPlayerId: typeof guestPlayerId === "string" ? guestPlayerId.slice(0, 160) : "guest",
+    payload: { ...payload, scoreTokens: [...payload.scoreTokens] },
+    createdAt: Date.now(),
+  };
+  try {
+    localStorage.setItem(PENDING_GUEST_SCORE_KEY, JSON.stringify(pending));
+    return localStorage.getItem(PENDING_GUEST_SCORE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export async function adoptGuestScoreAfterAuth(player: {
+  id: string;
+  name: string;
+  avatarColor?: string;
+  loginMethod?: string | null;
+}): Promise<boolean> {
+  try {
+    if (
+      !player?.id || !player.name?.trim() || player.loginMethod === "guest" ||
+      sessionStorage.getItem(GUEST_SCORE_OAUTH_COMPLETED_KEY) !== "1"
+    ) return false;
+    const raw = localStorage.getItem(PENDING_GUEST_SCORE_KEY);
+    if (!raw) {
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+      return false;
+    }
+    const pending = JSON.parse(raw) as PendingGuestScore;
+    const payload = pending?.payload;
+    const age = Date.now() - Number(pending?.createdAt);
+    const vouchers = payload?.scoreTokens;
+    const vouchersValid = Array.isArray(vouchers) && vouchers.length > 0 && vouchers.every((token) => {
+      if (typeof token !== "string") return false;
+      const parts = token.split(".");
+      const expiresAt = Number(parts[2]);
+      return parts.length >= 5 && Number.isFinite(expiresAt) && expiresAt > Date.now();
+    });
+    if (
+      !Number.isFinite(age) || age < 0 || age > SCORE_VOUCHER_TTL_MS ||
+      !payload || typeof payload.submissionId !== "string" ||
+      !/^[A-Za-z0-9._:-]{8,160}$/.test(payload.submissionId) ||
+      !vouchersValid || !Number.isFinite(payload.score) || payload.score <= 0
+    ) {
+      localStorage.removeItem(PENDING_GUEST_SCORE_KEY);
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+      return false;
+    }
+    await enqueueScoreOutbox({
+      ...payload,
+      playerId: player.id,
+      playerName: player.name.trim().slice(0, 14),
+      avatarColor: player.avatarColor ?? payload.avatarColor,
+    });
+    localStorage.removeItem(PENDING_GUEST_SCORE_KEY);
+    sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
+    sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+    return true;
+  } catch {
+    // Preserve the pending record and completion marker so a later startup can retry.
+    return false;
+  }
 }
 
 export function getScoreOutboxSize(): number {
