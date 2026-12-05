@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { deleteLocalPlayerAccount } from "./playerAccountDeletion";
+import { runAccountDeletionSteps } from "./accountDeletionBilling";
 
 const databaseUrl = process.env.DATABASE_URL;
 const integration = describe.skipIf(!databaseUrl);
@@ -203,6 +204,34 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
     }]);
   });
 
+  it("runs mocked billing providers before the real PostgreSQL account purge", async () => {
+    const sequencePlayerId = `${playerId}-full-sequence`;
+    const events: string[] = [];
+    await pool.query("INSERT INTO public.player_scores (player_id) VALUES ($1)", [sequencePlayerId]);
+    await pool.query(`INSERT INTO public."${tableName}" (player_id) VALUES ($1)`, [sequencePlayerId]);
+    await pool.query("INSERT INTO public.play_subscriptions (player_id) VALUES ($1)", [sequencePlayerId]);
+    await pool.query("INSERT INTO public.play_product_purchases (player_id) VALUES ($1)", [sequencePlayerId]);
+
+    await runAccountDeletionSteps({
+      stopGooglePlayRenewals: async () => { events.push("google_play"); },
+      deleteStripeCustomer: async () => { events.push("stripe"); },
+      deleteLocalAccount: async () => {
+        events.push("local");
+        await db.transaction(async (tx) => deleteLocalPlayerAccount(tx, sequencePlayerId));
+      },
+    });
+
+    expect(events).toEqual(["google_play", "stripe", "local"]);
+    const profile = await pool.query("SELECT 1 FROM public.player_scores WHERE player_id = $1", [sequencePlayerId]);
+    expect(profile.rowCount).toBe(0);
+    const owned = await pool.query(`SELECT 1 FROM public."${tableName}" WHERE player_id = $1`, [sequencePlayerId]);
+    expect(owned.rowCount).toBe(0);
+    const revoked = await pool.query("SELECT 1 FROM public.revoked_player_ids WHERE player_id = $1", [sequencePlayerId]);
+    expect(revoked.rowCount).toBe(1);
+    const subscriptions = await pool.query("SELECT player_id, raw_json FROM public.play_subscriptions WHERE player_id LIKE 'deleted_%'");
+    expect(subscriptions.rows).toHaveLength(2);
+    expect(subscriptions.rows.some((row) => row.raw_json !== "{}")).toBe(false);
+  });
   
   it("rolls back relationship cleanup when room participant JSON is malformed", async () => {
     const malformedPlayerId = `${playerId}-malformed-room`;
