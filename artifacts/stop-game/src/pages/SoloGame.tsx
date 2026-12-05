@@ -3068,7 +3068,7 @@ export default function SoloGame() {
                         avatarColor: player?.avatarColor,
                         score: totalScore,
                         letter: isDailyMode ? dailyLetter || currentLetter || "?" : currentLetter || "?",
-                        mode: "solo",
+                        mode: isDailyMode ? "daily" : "solo",
                         won: totalScore > aiTotalScore,
                         scoreTokens: [...scoreTokens],
                       }, player?.id ?? "guest");
