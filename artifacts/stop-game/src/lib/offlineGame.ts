@@ -375,7 +375,12 @@ export function saveGuestScoreForAuth(payload: OutboxScorePayload, guestPlayerId
     !/^[A-Za-z0-9._:-]{8,160}$/.test(payload.submissionId) ||
     !Array.isArray(payload.scoreTokens) || payload.scoreTokens.length === 0 ||
     payload.scoreTokens.length > 3 ||
-    !payload.scoreTokens.every((token) => typeof token === "string" && token.length > 0 && token.length <= 2048) ||
+    !payload.scoreTokens.every((token) => {
+      if (typeof token !== "string" || token.length === 0 || token.length > 2048) return false;
+      const parts = token.split(".");
+      const expiresAt = Number(parts[2]);
+      return parts.length >= 5 && Number.isFinite(expiresAt) && expiresAt > now;
+    }) ||
     !Number.isFinite(payload.score) || payload.score <= 0
   ) return false;
 
