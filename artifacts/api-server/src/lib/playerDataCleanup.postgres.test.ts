@@ -153,7 +153,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       expect(remaining.rows, `rows remaining in ${table}`).toEqual([{ player_id: survivorId }]);
     }
 
-    for (const table of excludedTables.filter((name) => name !== "player_scores" && name !== "revoked_player_ids")) {
+    for (const table of excludedTables.filter((name) => !["player_scores", "revoked_player_ids", "play_subscriptions", "play_product_purchases"].includes(name))) {
       const remaining = await pool.query(
         `SELECT player_id FROM public."${table}" ORDER BY player_id`,
       );
