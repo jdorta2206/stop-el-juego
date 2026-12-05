@@ -35,8 +35,19 @@ function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "
   // Tie a pending guest score to this explicit OAuth attempt, not to any later
   // unrelated login on a shared device.
   try {
-    if (localStorage.getItem("stop-pending-guest-score-v1")) {
+    const currentPlayerRaw = localStorage.getItem(PLAYER_STORAGE_KEY);
+    const currentPlayer = currentPlayerRaw ? JSON.parse(currentPlayerRaw) : null;
+    const guestId = currentPlayer?.loginMethod === "guest" && typeof currentPlayer.id === "string"
+      ? currentPlayer.id
+      : "";
+    const pendingRaw = localStorage.getItem("stop-pending-guest-score-v1");
+    const parsedPending = pendingRaw ? JSON.parse(pendingRaw) : null;
+    const pendingScores = Array.isArray(parsedPending)
+      ? parsedPending
+      : parsedPending && typeof parsedPending === "object" ? [parsedPending] : [];
+    if (guestId && pendingScores.some((item: any) => item?.guestPlayerId === guestId)) {
       sessionStorage.setItem("stop_guest_score_oauth_started", "1");
+      sessionStorage.setItem("stop_guest_score_oauth_guest_id", guestId);
       sessionStorage.removeItem("stop_guest_score_oauth_completed");
     }
   } catch {}
