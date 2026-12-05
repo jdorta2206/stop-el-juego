@@ -407,15 +407,18 @@ export async function adoptGuestScoreAfterAuth(player: {
   loginMethod?: string | null;
 }): Promise<boolean> {
   try {
+    const oauthGuestId = sessionStorage.getItem("stop_guest_score_oauth_guest_id");
     if (
       !player?.id || !player.name?.trim() || player.loginMethod === "guest" ||
-      sessionStorage.getItem(GUEST_SCORE_OAUTH_COMPLETED_KEY) !== "1"
+      sessionStorage.getItem(GUEST_SCORE_OAUTH_COMPLETED_KEY) !== "1" ||
+      !oauthGuestId
     ) return false;
 
     const pending = readPendingGuestScores();
     if (pending.length === 0) {
       sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
       sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+      sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
       return false;
     }
 
@@ -423,6 +426,12 @@ export async function adoptGuestScoreAfterAuth(player: {
     const remaining: PendingGuestScore[] = [];
     let adopted = false;
     for (const item of pending) {
+      // A shared device may have scores from several guests. Only the guest
+      // who initiated this OAuth attempt may transfer scores to this account.
+      if (item?.guestPlayerId !== oauthGuestId) {
+        remaining.push(item);
+        continue;
+      }
       if (!isRecoverableGuestScore(item, now)) continue;
       try {
         await enqueueScoreOutbox({
@@ -439,10 +448,9 @@ export async function adoptGuestScoreAfterAuth(player: {
     }
 
     if (!writePendingGuestScores(remaining)) return adopted;
-    if (remaining.length === 0) {
-      sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
-      sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
-    }
+    sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
+    sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+    sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
     return adopted;
   } catch {
     // Storage restrictions must not break app startup or discard pending scores.
