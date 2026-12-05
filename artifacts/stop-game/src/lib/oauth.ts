@@ -32,35 +32,65 @@ function getApiBase(): string {
 }
 
 function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "apple") {
-  // Tie a pending guest score to this explicit OAuth attempt, not to any later
-  // unrelated login on a shared device.
+  // A score handoff is allowed only after the user explicitly pressed
+  // "sign in & save" for this guest. Never infer consent from a pending score.
+  const requestedGuestId = (() => {
+    try {
+      const value = sessionStorage.getItem("stop_guest_score_oauth_requested_guest_id");
+      sessionStorage.removeItem("stop_guest_score_oauth_requested_guest_id");
+      return value || "";
+    } catch {
+      return "";
+    }
+  })();
+  const clearGuestHandoff = () => {
+    try {
+      sessionStorage.removeItem("stop_guest_score_oauth_started");
+      sessionStorage.removeItem("stop_guest_score_oauth_completed");
+      sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+      sessionStorage.removeItem("stop_guest_score_oauth_nonce");
+    } catch {}
+  };
+  clearGuestHandoff();
+
+  let guestHandoffId = "";
   try {
     const currentPlayerRaw = localStorage.getItem(PLAYER_STORAGE_KEY);
     const currentPlayer = currentPlayerRaw ? JSON.parse(currentPlayerRaw) : null;
-    const guestId = currentPlayer?.loginMethod === "guest" && typeof currentPlayer.id === "string"
-      ? currentPlayer.id
-      : "";
     const pendingRaw = localStorage.getItem("stop-pending-guest-score-v1");
     const parsedPending = pendingRaw ? JSON.parse(pendingRaw) : null;
     const pendingScores = Array.isArray(parsedPending)
       ? parsedPending
       : parsedPending && typeof parsedPending === "object" ? [parsedPending] : [];
-    const hasMatchingPendingScore = !!guestId &&
-      pendingScores.some((item: any) => item?.guestPlayerId === guestId);
-    if (hasMatchingPendingScore) {
-      sessionStorage.setItem("stop_guest_score_oauth_started", "1");
-      sessionStorage.setItem("stop_guest_score_oauth_guest_id", guestId);
-      sessionStorage.removeItem("stop_guest_score_oauth_completed");
-    } else {
-      // A new OAuth attempt must never inherit a previous guest's unfinished
-      // handoff, otherwise that score could be assigned to an unrelated account.
-      sessionStorage.removeItem("stop_guest_score_oauth_started");
-      sessionStorage.removeItem("stop_guest_score_oauth_completed");
-      sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
-    }
-  } catch {}
+    const isExplicitMatchingRequest =
+      !!requestedGuestId &&
+      currentPlayer?.loginMethod === "guest" &&
+      currentPlayer.id === requestedGuestId &&
+      pendingScores.some((item: any) =>
+        item?.guestPlayerId === requestedGuestId &&
+        typeof item?.payload?.submissionId === "string"
+      );
+    if (isExplicitMatchingRequest) guestHandoffId = requestedGuestId;
+  } catch {
+    guestHandoffId = "";
+  }
+
   const returnPath = window.location.pathname + window.location.search;
   const handoffNonce = crypto.randomUUID();
+  if (guestHandoffId) {
+    try {
+      sessionStorage.setItem("stop_guest_score_oauth_started", "1");
+      sessionStorage.setItem("stop_guest_score_oauth_guest_id", guestHandoffId);
+      sessionStorage.setItem("stop_guest_score_oauth_nonce", handoffNonce);
+      if (
+        sessionStorage.getItem("stop_guest_score_oauth_started") !== "1" ||
+        sessionStorage.getItem("stop_guest_score_oauth_guest_id") !== guestHandoffId ||
+        sessionStorage.getItem("stop_guest_score_oauth_nonce") !== handoffNonce
+      ) throw new Error("Guest score handoff markers could not be persisted");
+    } catch {
+      clearGuestHandoff();
+    }
+  }
   try {
     sessionStorage.setItem("oauth_return", returnPath);
     sessionStorage.setItem("oauth_handoff_nonce", handoffNonce);
@@ -238,10 +268,25 @@ export async function consumeAuthHandoff(): Promise<void> {
     // Mark only the OAuth attempt that explicitly started with a pending
     // guest score. The app adopts it after the authenticated profile is visible.
     try {
-      if (sessionStorage.getItem("stop_guest_score_oauth_started") === "1") {
+      const guestHandoffNonce = sessionStorage.getItem("stop_guest_score_oauth_nonce");
+      if (
+        sessionStorage.getItem("stop_guest_score_oauth_started") === "1" &&
+        guestHandoffNonce &&
+        guestHandoffNonce === handoffNonce
+      ) {
         sessionStorage.setItem("stop_guest_score_oauth_completed", "1");
+        if (sessionStorage.getItem("stop_guest_score_oauth_completed") !== "1") {
+          throw new Error("Guest score handoff completion could not be persisted");
+        }
       }
-    } catch {}
+    } catch {
+      try {
+        sessionStorage.removeItem("stop_guest_score_oauth_started");
+        sessionStorage.removeItem("stop_guest_score_oauth_completed");
+        sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+        sessionStorage.removeItem("stop_guest_score_oauth_nonce");
+      } catch {}
+    }
     // Refresh usePlayer even when the startup timeout has already mounted React.
     window.dispatchEvent(new CustomEvent("stop:player-changed"));
   } catch {
