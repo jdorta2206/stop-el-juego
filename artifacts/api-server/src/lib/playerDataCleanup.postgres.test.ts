@@ -216,7 +216,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
     );
 
     await expect(db.transaction(async (tx) => {
-      await deletePlayerRelationshipRows(tx, malformedPlayerId);
+      await deleteLocalPlayerAccount(tx, malformedPlayerId);
     })).rejects.toThrow("rooms.players_json contains invalid JSON");
 
     const follow = await pool.query(
@@ -224,6 +224,11 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       [malformedPlayerId],
     );
     expect(follow.rowCount).toBe(1);
+    const revoked = await pool.query(
+      "SELECT 1 FROM public.revoked_player_ids WHERE player_id = $1",
+      [malformedPlayerId],
+    );
+    expect(revoked.rowCount).toBe(0);
     const room = await pool.query(
       "SELECT players_json FROM public.rooms WHERE players_json LIKE $1",
       [`%${malformedPlayerId}%`],
@@ -243,7 +248,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
     );
 
     await expect(db.transaction(async (tx) => {
-      await deletePlayerRelationshipRows(tx, malformedPlayerId);
+      await deleteLocalPlayerAccount(tx, malformedPlayerId);
     })).rejects.toThrow("tournaments.bracket_json contains invalid JSON");
 
     const follow = await pool.query(
