@@ -8,7 +8,7 @@ import confetti from "canvas-confetti";
 import { Layout } from "@/components/Layout";
 import { Button, Card, Input, Progress } from "@/components/ui";
 import { Roulette } from "@/components/Roulette";
-import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders } from "@/lib/utils";
+import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders, AVATAR_COLORS } from "@/lib/utils";
 import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedOfflineBundle, enqueueScoreOutbox, flushScoreOutbox, saveGuestScoreForAuth } from "@/lib/offlineGame";
 import { getSelectedPackId, getPackCategories, getSafePackId, getPackById } from "@/data/categoryPacks";
 import { useCustomPacks } from "@/lib/useCustomPacks";
@@ -110,7 +110,7 @@ function getTodayStr(): string {
 }
 
 export default function SoloGame() {
-  const { player, showAuth } = usePlayer();
+  const { player, savePlayer, showAuth } = usePlayer();
   const { isPremium, loading: premiumLoading, error: premiumError } = usePremium(player?.id);
   // Fail closed consistently across Solo, Home and Rooms: if Premium cannot be
   // verified, do not show rewarded or interstitial ads until the status is known.
@@ -3058,21 +3058,30 @@ export default function SoloGame() {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={async () => {
+                      // A missing local profile is still a guest session. Give
+                      // it a durable identity before staging a score for OAuth.
+                      const guestProfile = player ?? {
+                        id: `guest_${crypto.randomUUID()}`,
+                        name: "Jugador",
+                        avatarColor: AVATAR_COLORS[0],
+                        loginMethod: "guest",
+                      };
+                      if (!player) savePlayer(guestProfile);
                       const scoreTokens = isDailyMode
                         ? rankingScoreTokensRef.current
                         : scoreTokensRef.current;
                       const saved = await saveGuestScoreForAuth({
                         submissionId: gameSubmissionIdRef.current ?? createSubmissionId(),
-                        playerId: player?.id ?? "guest",
-                        playerName: player?.name ?? "Jugador",
-                        avatarColor: player?.avatarColor,
+                        playerId: guestProfile.id,
+                        playerName: guestProfile.name,
+                        avatarColor: guestProfile.avatarColor,
                         score: totalScore,
                         letter: isDailyMode ? dailyLetter || currentLetter || "?" : currentLetter || "?",
                         // The daily global-ranking proof is deliberately certified as "solo".
                         mode: "solo",
                         won: totalScore > aiTotalScore,
                         scoreTokens: [...scoreTokens],
-                      }, player?.id ?? "guest");
+                      }, guestProfile.id);
                       if (!saved) {
                         toast({
                           title: lang === "en"
@@ -3090,8 +3099,8 @@ export default function SoloGame() {
                       // One-shot consent: OAuth may transfer this score only
                       // when it is launched from this explicit save action.
                       try {
-                        if (player?.loginMethod === "guest" && player.id) {
-                          sessionStorage.setItem("stop_guest_score_oauth_requested_guest_id", player.id);
+                        if (guestProfile.loginMethod === "guest" && guestProfile.id) {
+                          sessionStorage.setItem("stop_guest_score_oauth_requested_guest_id", guestProfile.id);
                         } else {
                           sessionStorage.removeItem("stop_guest_score_oauth_requested_guest_id");
                         }
