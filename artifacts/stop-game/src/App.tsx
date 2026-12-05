@@ -224,7 +224,11 @@ function ScoreOutboxHandler() {
             credentials: "include",
             body: JSON.stringify(payload),
           });
-          if (!response.ok) throw new Error("score-sync-" + response.status);
+          if (!response.ok) {
+            throw Object.assign(new Error("score-sync-" + response.status), {
+              status: response.status,
+            });
+          }
           return response.json();
         }, player.id);
       })();
