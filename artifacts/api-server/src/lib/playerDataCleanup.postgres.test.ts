@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { deletePlayerOwnedRows, deletePlayerRelationshipRows } from "./playerDataCleanup";
+import { deleteLocalPlayerAccount } from "./playerAccountDeletion";
 
 const databaseUrl = process.env.DATABASE_URL;
 const integration = describe.skipIf(!databaseUrl);
@@ -143,8 +143,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
     expect(profile.rowCount).toBe(0);
 
     await db.transaction(async (tx) => {
-      await deletePlayerOwnedRows(tx, playerId);
-      await deletePlayerRelationshipRows(tx, playerId);
+      await deleteLocalPlayerAccount(tx, playerId);
     });
 
     for (const table of [tableName, ...ownedTables]) {
@@ -154,7 +153,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       expect(remaining.rows, `rows remaining in ${table}`).toEqual([{ player_id: survivorId }]);
     }
 
-    for (const table of excludedTables.filter((name) => name !== "player_scores")) {
+    for (const table of excludedTables.filter((name) => name !== "player_scores" && name !== "revoked_player_ids")) {
       const remaining = await pool.query(
         `SELECT player_id FROM public."${table}" ORDER BY player_id`,
       );
@@ -165,6 +164,19 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
     }
     const profiles = await pool.query("SELECT player_id FROM public.player_scores");
     expect(profiles.rows).toEqual([{ player_id: survivorId }]);
+
+    const revoked = await pool.query(
+      "SELECT player_id FROM public.revoked_player_ids WHERE player_id = $1",
+      [playerId],
+    );
+    expect(revoked.rows).toEqual([{ player_id: playerId }]);
+
+    for (const table of ["play_subscriptions", "play_product_purchases"]) {
+      const ledger = await pool.query(
+        `SELECT player_id, raw_json FROM public."${table}" WHERE player_id LIKE 'deleted_%'`,
+      );
+      expect(ledger.rows).toEqual([{ player_id: expect.stringMatching(/^deleted_[a-f0-9]{24}$/), raw_json: "{}" }]);
+    }
 
     const challenges = await pool.query("SELECT from_player_id, to_player_id FROM public.player_challenges");
     expect(challenges.rows).toEqual([{ from_player_id: survivorId, to_player_id: `${survivorId}-other` }]);
