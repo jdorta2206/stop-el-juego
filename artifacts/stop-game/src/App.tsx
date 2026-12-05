@@ -9,7 +9,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { usePlayer } from "@/hooks/use-player";
 import { claimStripePack } from "@/lib/worldCupPack";
 import { notifyPlayGamesStartupReady } from "@/lib/twaPlayGamesBridge";
-import { flushScoreOutbox } from "@/lib/offlineGame";
+import { adoptGuestScoreAfterAuth, flushScoreOutbox } from "@/lib/offlineGame";
 import { getApiUrl, authHeaders } from "@/lib/utils";
 import Home from "@/pages/Home";
 import SoloGame from "@/pages/SoloGame";
@@ -212,17 +212,22 @@ function ScoreOutboxHandler() {
   useEffect(() => {
     const tryFlush = () => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-      if (!player?.id) return;
-      void flushScoreOutbox(async (payload) => {
-        const response = await fetch(getApiUrl() + "/api/ranking/scores", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...authHeaders() },
-          credentials: "include",
-          body: JSON.stringify(payload),
-        });
-        if (!response.ok) throw new Error("score-sync-" + response.status);
-        return response.json();
-      }, player.id);
+      if (!player?.id || player.loginMethod === "guest") return;
+      void (async () => {
+        // Convert only a score explicitly staged by the guest and completed
+        // through this OAuth round-trip; then flush it under the new account.
+        await adoptGuestScoreAfterAuth(player);
+        await flushScoreOutbox(async (payload) => {
+          const response = await fetch(getApiUrl() + "/api/ranking/scores", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...authHeaders() },
+            credentials: "include",
+            body: JSON.stringify(payload),
+          });
+          if (!response.ok) throw new Error("score-sync-" + response.status);
+          return response.json();
+        }, player.id);
+      })();
     };
 
     tryFlush();
