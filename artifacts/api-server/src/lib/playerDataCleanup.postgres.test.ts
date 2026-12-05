@@ -92,7 +92,7 @@ integration("PostgreSQL account deletion cleanup without player profile", () => 
       );
     `);
 
-    for (const table of [tableName, ...ownedTables, ...excludedTables.filter((name) => name !== "player_scores")]) {
+    for (const table of [tableName, ...ownedTables, ...excludedTables.filter((name) => !["player_scores", "revoked_player_ids"].includes(name))]) {
       await pool.query(`INSERT INTO public."${table}" (player_id) VALUES ($1), ($2)`, [playerId, survivorId]);
     }
     await pool.query("INSERT INTO public.player_scores (player_id) VALUES ($1)", [survivorId]);
