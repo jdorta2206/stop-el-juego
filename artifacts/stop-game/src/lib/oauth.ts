@@ -32,8 +32,81 @@ function getApiBase(): string {
 }
 
 function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "apple") {
+  // A score handoff is allowed only after the user explicitly pressed
+  // "sign in & save" for this guest. Never infer consent from a pending score.
+  const requestedGuestId = (() => {
+    try {
+      const value = sessionStorage.getItem("stop_guest_score_oauth_requested_guest_id");
+      sessionStorage.removeItem("stop_guest_score_oauth_requested_guest_id");
+      return value || "";
+    } catch {
+      return "";
+    }
+  })();
+  const clearGuestHandoff = (): boolean => {
+    try {
+      sessionStorage.removeItem("stop_guest_score_oauth_started");
+      sessionStorage.removeItem("stop_guest_score_oauth_completed");
+      sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+      sessionStorage.removeItem("stop_guest_score_oauth_nonce");
+      sessionStorage.removeItem("stop_guest_score_oauth_account_id");
+      return (
+        sessionStorage.getItem("stop_guest_score_oauth_started") === null &&
+        sessionStorage.getItem("stop_guest_score_oauth_completed") === null &&
+        sessionStorage.getItem("stop_guest_score_oauth_guest_id") === null &&
+        sessionStorage.getItem("stop_guest_score_oauth_nonce") === null &&
+        sessionStorage.getItem("stop_guest_score_oauth_account_id") === null
+      );
+    } catch {
+      return false;
+    }
+  };
+  const guestHandoffMarkersCleared = clearGuestHandoff();
+
+  let guestHandoffId = "";
+  try {
+    const currentPlayerRaw = localStorage.getItem(PLAYER_STORAGE_KEY);
+    const currentPlayer = currentPlayerRaw ? JSON.parse(currentPlayerRaw) : null;
+    const pendingRaw = localStorage.getItem("stop-pending-guest-score-v1");
+    const parsedPending = pendingRaw ? JSON.parse(pendingRaw) : null;
+    const pendingScores = Array.isArray(parsedPending)
+      ? parsedPending
+      : parsedPending && typeof parsedPending === "object" ? [parsedPending] : [];
+    const isExplicitMatchingRequest =
+      !!requestedGuestId &&
+      currentPlayer?.loginMethod === "guest" &&
+      currentPlayer.id === requestedGuestId &&
+      pendingScores.some((item: any) =>
+        item?.guestPlayerId === requestedGuestId &&
+        typeof item?.payload?.submissionId === "string"
+      );
+    if (isExplicitMatchingRequest) guestHandoffId = requestedGuestId;
+  } catch {
+    guestHandoffId = "";
+  }
+
   const returnPath = window.location.pathname + window.location.search;
   const handoffNonce = crypto.randomUUID();
+  if (guestHandoffId) {
+    if (!guestHandoffMarkersCleared) {
+      window.alert("No se puede proteger la puntuación en este momento. No se ha iniciado sesión; inténtalo de nuevo.");
+      return;
+    }
+    try {
+      sessionStorage.setItem("stop_guest_score_oauth_started", "1");
+      sessionStorage.setItem("stop_guest_score_oauth_guest_id", guestHandoffId);
+      sessionStorage.setItem("stop_guest_score_oauth_nonce", handoffNonce);
+      if (
+        sessionStorage.getItem("stop_guest_score_oauth_started") !== "1" ||
+        sessionStorage.getItem("stop_guest_score_oauth_guest_id") !== guestHandoffId ||
+        sessionStorage.getItem("stop_guest_score_oauth_nonce") !== handoffNonce
+      ) throw new Error("Guest score handoff markers could not be persisted");
+    } catch {
+      clearGuestHandoff();
+      window.alert("No se pudo proteger la puntuación. No se ha iniciado sesión para evitar perderla; inténtalo de nuevo.");
+      return;
+    }
+  }
   try {
     sessionStorage.setItem("oauth_return", returnPath);
     sessionStorage.setItem("oauth_handoff_nonce", handoffNonce);
@@ -208,6 +281,36 @@ export async function consumeAuthHandoff(): Promise<void> {
       return;
     }
 
+    // Mark only the OAuth attempt that explicitly started with a pending
+    // guest score. The app adopts it after the authenticated profile is visible.
+    try {
+      const guestHandoffNonce = sessionStorage.getItem("stop_guest_score_oauth_nonce");
+      if (
+        sessionStorage.getItem("stop_guest_score_oauth_started") === "1" &&
+        guestHandoffNonce &&
+        guestHandoffNonce === handoffNonce
+      ) {
+        // Bind the completed handoff to the exact account returned by this
+        // OAuth callback. Another tab may replace the shared player profile
+        // before adoption runs; the guest score must never follow that profile.
+        sessionStorage.setItem("stop_guest_score_oauth_account_id", user.id);
+        if (sessionStorage.getItem("stop_guest_score_oauth_account_id") !== user.id) {
+          throw new Error("Guest score handoff account could not be persisted");
+        }
+        sessionStorage.setItem("stop_guest_score_oauth_completed", "1");
+        if (sessionStorage.getItem("stop_guest_score_oauth_completed") !== "1") {
+          throw new Error("Guest score handoff completion could not be persisted");
+        }
+      }
+    } catch {
+      try {
+        sessionStorage.removeItem("stop_guest_score_oauth_started");
+        sessionStorage.removeItem("stop_guest_score_oauth_completed");
+        sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+        sessionStorage.removeItem("stop_guest_score_oauth_nonce");
+        sessionStorage.removeItem("stop_guest_score_oauth_account_id");
+      } catch {}
+    }
     // Refresh usePlayer even when the startup timeout has already mounted React.
     window.dispatchEvent(new CustomEvent("stop:player-changed"));
   } catch {

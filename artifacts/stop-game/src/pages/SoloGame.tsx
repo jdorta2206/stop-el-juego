@@ -8,8 +8,8 @@ import confetti from "canvas-confetti";
 import { Layout } from "@/components/Layout";
 import { Button, Card, Input, Progress } from "@/components/ui";
 import { Roulette } from "@/components/Roulette";
-import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders } from "@/lib/utils";
-import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedOfflineBundle, enqueueScoreOutbox, flushScoreOutbox } from "@/lib/offlineGame";
+import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders, AVATAR_COLORS } from "@/lib/utils";
+import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedOfflineBundle, enqueueScoreOutbox, flushScoreOutbox, saveGuestScoreForAuth } from "@/lib/offlineGame";
 import { getSelectedPackId, getPackCategories, getSafePackId, getPackById } from "@/data/categoryPacks";
 import { useCustomPacks } from "@/lib/useCustomPacks";
 import { useValidateRound, useSubmitScore, type CategoryResult, type ValidateRoundResponse } from "@workspace/api-client-react";
@@ -110,7 +110,7 @@ function getTodayStr(): string {
 }
 
 export default function SoloGame() {
-  const { player, showAuth } = usePlayer();
+  const { player, savePlayer, showAuth } = usePlayer();
   const { isPremium, loading: premiumLoading, error: premiumError } = usePremium(player?.id);
   // Fail closed consistently across Solo, Home and Rooms: if Premium cannot be
   // verified, do not show rewarded or interstitial ads until the status is known.
@@ -3057,8 +3057,68 @@ export default function SoloGame() {
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => {
+                    onClick={async () => {
+                      // A missing local profile is still a guest session. Give
+                      // it a durable identity before staging a score for OAuth.
+                      const guestProfile = player ?? {
+                        id: `guest_${crypto.randomUUID()}`,
+                        name: "Jugador",
+                        avatarColor: AVATAR_COLORS[0],
+                        loginMethod: "guest",
+                      };
+                      if (!player) savePlayer(guestProfile);
+                      const scoreTokens = isDailyMode
+                        ? rankingScoreTokensRef.current
+                        : scoreTokensRef.current;
+                      const saved = await saveGuestScoreForAuth({
+                        submissionId: gameSubmissionIdRef.current ?? createSubmissionId(),
+                        playerId: guestProfile.id,
+                        playerName: guestProfile.name,
+                        avatarColor: guestProfile.avatarColor,
+                        score: totalScore,
+                        letter: isDailyMode ? dailyLetter || currentLetter || "?" : currentLetter || "?",
+                        // The daily global-ranking proof is deliberately certified as "solo".
+                        mode: "solo",
+                        won: totalScore > aiTotalScore,
+                        scoreTokens: [...scoreTokens],
+                      }, guestProfile.id);
+                      if (!saved) {
+                        toast({
+                          title: lang === "en"
+                            ? "This score cannot be saved because its server verification is unavailable or expired."
+                            : lang === "pt"
+                            ? "Esta pontuação não pode ser guardada porque a verificação do servidor não está disponível ou expirou."
+                            : lang === "fr"
+                            ? "Ce score ne peut pas être enregistré car sa vérification serveur est indisponible ou expirée."
+                            : "No se puede guardar esta puntuación porque la verificación del servidor no está disponible o ha caducado.",
+                          variant: "destructive",
+                        });
+                        return;
+                      }
                       trackGuestConversion();
+                      // One-shot consent: OAuth may transfer this score only
+                      // when it is launched from this explicit save action.
+                      try {
+                        if (guestProfile.loginMethod !== "guest" || !guestProfile.id) {
+                          throw new Error("Guest identity unavailable for score handoff");
+                        }
+                        sessionStorage.setItem("stop_guest_score_oauth_requested_guest_id", guestProfile.id);
+                        if (sessionStorage.getItem("stop_guest_score_oauth_requested_guest_id") !== guestProfile.id) {
+                          throw new Error("Guest score sign-in intent could not be persisted");
+                        }
+                      } catch {
+                        toast({
+                          title: lang === "en"
+                            ? "Your score is saved on this device, but sign-in could not be started safely. Please try again."
+                            : lang === "pt"
+                            ? "A pontuação está guardada neste dispositivo, mas não foi possível iniciar sessão em segurança. Tenta novamente."
+                            : lang === "fr"
+                            ? "Ton score est enregistré sur cet appareil, mais la connexion sécurisée n'a pas pu démarrer. Réessaie."
+                            : "Tu puntuación está guardada en este dispositivo, pero no se pudo iniciar sesión de forma segura. Inténtalo de nuevo.",
+                          variant: "destructive",
+                        });
+                        return;
+                      }
                       showAuth();
                     }}
                     className="w-full py-3 rounded-xl font-black text-sm tracking-wide flex items-center justify-center gap-2"

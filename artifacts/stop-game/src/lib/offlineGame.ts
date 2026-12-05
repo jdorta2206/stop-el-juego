@@ -235,6 +235,20 @@ export function validateRoundOffline(req: OfflineValidateRequest): OfflineValida
 // al principio de la cola.
 
 const OUTBOX_KEY = "stop-score-outbox-v1";
+const PENDING_GUEST_SCORE_KEY = "stop-pending-guest-score-v1";
+const GUEST_SCORE_OAUTH_STARTED_KEY = "stop_guest_score_oauth_started";
+const GUEST_SCORE_OAUTH_COMPLETED_KEY = "stop_guest_score_oauth_completed";
+const GUEST_SCORE_OAUTH_ACCOUNT_ID_KEY = "stop_guest_score_oauth_account_id";
+const SCORE_VOUCHER_TTL_MS = 30 * 60 * 1000;
+
+type PendingGuestScore = {
+  guestPlayerId: string;
+  payload: OutboxScorePayload;
+  createdAt: number;
+  // First authenticated account to claim this verified guest score owns the
+  // handoff. A competing OAuth tab cannot reassign it to another account.
+  claimedAccountId?: string;
+};
 
 export type OutboxScorePayload = {
   submissionId?: string;
@@ -268,12 +282,13 @@ function readOutbox(): OutboxEntry[] {
   }
 }
 
-function writeOutbox(entries: OutboxEntry[]) {
+function writeOutbox(entries: OutboxEntry[]): boolean {
   try {
     if (entries.length === 0) localStorage.removeItem(OUTBOX_KEY);
     else localStorage.setItem(OUTBOX_KEY, JSON.stringify(entries));
+    return true;
   } catch {
-    // Storage disabled / quota — nothing we can do; we'll just lose retries.
+    return false;
   }
 }
 
@@ -297,10 +312,200 @@ export async function enqueueScoreOutbox(payload: OutboxScorePayload): Promise<O
   };
   return withOutboxLock(async () => {
     const cur = readOutbox();
-    cur.push(entry);
-    writeOutbox(cur);
+    const duplicate = cur.find((item) =>
+      item.payload?.playerId === entry.payload.playerId &&
+      item.payload?.submissionId === entry.payload.submissionId
+    );
+    if (duplicate) return duplicate;
+    if (!writeOutbox([...cur, entry])) throw new Error("SCORE_OUTBOX_STORAGE_UNAVAILABLE");
     return entry;
   });
+}
+
+function readPendingGuestScores(): PendingGuestScore[] {
+  try {
+    const raw = localStorage.getItem(PENDING_GUEST_SCORE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    // Read the previous single-object format so an update never discards a score
+    // that was already waiting for OAuth when this version is installed.
+    if (Array.isArray(parsed)) return parsed.filter((item): item is PendingGuestScore =>
+      !!item && typeof item === "object" && !!(item as PendingGuestScore).payload
+    );
+    if (parsed && typeof parsed === "object" && (parsed as PendingGuestScore).payload) {
+      return [parsed as PendingGuestScore];
+    }
+    return [];
+  } catch {
+    return [];
+  }
+}
+
+function writePendingGuestScores(entries: PendingGuestScore[]): boolean {
+  try {
+    if (entries.length === 0) localStorage.removeItem(PENDING_GUEST_SCORE_KEY);
+    else localStorage.setItem(PENDING_GUEST_SCORE_KEY, JSON.stringify(entries));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const PENDING_GUEST_SCORE_LOCK = "stop-pending-guest-score";
+
+async function withPendingGuestScoreLock<T>(work: () => Promise<T>): Promise<T> {
+  // localStorage has no atomic compare-and-swap. If cross-tab locking is not
+  // available, fail closed rather than overwrite another tab's guest scores.
+  if (typeof navigator === "undefined" || !navigator.locks?.request) {
+    throw new Error("PENDING_GUEST_SCORE_LOCK_UNAVAILABLE");
+  }
+  return navigator.locks.request(PENDING_GUEST_SCORE_LOCK, { mode: "exclusive" }, work);
+}
+
+function isRecoverableGuestScore(pending: PendingGuestScore, now: number): boolean {
+  const payload = pending?.payload;
+  const age = now - Number(pending?.createdAt);
+  const vouchers = payload?.scoreTokens;
+  const guestId = typeof pending?.guestPlayerId === "string" ? pending.guestPlayerId : "";
+  const vouchersValid = Array.isArray(vouchers) && vouchers.length > 0 && vouchers.length <= 3 &&
+    vouchers.every((token) => {
+      if (typeof token !== "string" || token.length > 2048) return false;
+      const parts = token.split(".");
+      const expiresAt = Number(parts[2]);
+      return parts.length >= 5 && Number.isFinite(expiresAt) && expiresAt > now;
+    });
+  return !!guestId && guestId.length <= 160 &&
+    payload?.playerId === guestId &&
+    Number.isFinite(age) && age >= 0 && age <= SCORE_VOUCHER_TTL_MS &&
+    typeof payload.submissionId === "string" &&
+    /^[A-Za-z0-9._:-]{8,160}$/.test(payload.submissionId) &&
+    vouchersValid && Number.isFinite(payload.score) && payload.score > 0;
+}
+
+export async function saveGuestScoreForAuth(payload: OutboxScorePayload, guestPlayerId: string): Promise<boolean> {
+  return withPendingGuestScoreLock(async () => {
+  const now = Date.now();
+  if (
+    !payload || typeof guestPlayerId !== "string" || !guestPlayerId.trim() ||
+    guestPlayerId.length > 160 || payload.playerId !== guestPlayerId ||
+    typeof payload.submissionId !== "string" ||
+    !/^[A-Za-z0-9._:-]{8,160}$/.test(payload.submissionId) ||
+    !Array.isArray(payload.scoreTokens) || payload.scoreTokens.length === 0 ||
+    payload.scoreTokens.length > 3 ||
+    !payload.scoreTokens.every((token) => {
+      if (typeof token !== "string" || token.length === 0 || token.length > 2048) return false;
+      const parts = token.split(".");
+      const expiresAt = Number(parts[2]);
+      return parts.length >= 5 && Number.isFinite(expiresAt) && expiresAt > now;
+    }) ||
+    !Number.isFinite(payload.score) || payload.score <= 0
+  ) return false;
+
+  const pending: PendingGuestScore = {
+    guestPlayerId,
+    payload: { ...payload, scoreTokens: [...payload.scoreTokens] },
+    createdAt: now,
+  };
+  try {
+    const existing = readPendingGuestScores().filter((item) => isRecoverableGuestScore(item, now));
+    const duplicate = existing.some((item) =>
+      item.guestPlayerId === guestPlayerId &&
+      item.payload.submissionId === payload.submissionId
+    );
+    if (duplicate) return true;
+    // Never evict an older verified score silently when the bounded queue is full.
+    if (existing.length >= 20) return false;
+    return writePendingGuestScores([...existing, pending]);
+  } catch {
+    return false;
+  }
+  });
+}
+
+export async function adoptGuestScoreAfterAuth(player: {
+  id: string;
+  name: string;
+  avatarColor?: string;
+  loginMethod?: string | null;
+}): Promise<boolean> {
+  try {
+    return await withPendingGuestScoreLock(async () => {
+    const oauthGuestId = sessionStorage.getItem("stop_guest_score_oauth_guest_id");
+    if (
+      !player?.id || !player.name?.trim() || player.loginMethod === "guest" ||
+      sessionStorage.getItem(GUEST_SCORE_OAUTH_COMPLETED_KEY) !== "1" ||
+      sessionStorage.getItem(GUEST_SCORE_OAUTH_ACCOUNT_ID_KEY) !== player.id ||
+      !oauthGuestId
+    ) return false;
+
+    const pending = readPendingGuestScores();
+    if (pending.length === 0) {
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+      sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_ACCOUNT_ID_KEY);
+      return false;
+    }
+
+    const now = Date.now();
+    const remaining: PendingGuestScore[] = [];
+    let adopted = false;
+    for (let index = 0; index < pending.length; index++) {
+      const item = pending[index];
+      // A shared device may have scores from several guests. Only the guest
+      // who initiated this OAuth attempt may transfer scores to this account.
+      if (item?.guestPlayerId !== oauthGuestId) {
+        remaining.push(item);
+        continue;
+      }
+      if (!isRecoverableGuestScore(item, now)) continue;
+      // Claim durably BEFORE awaiting the outbox write. A second tab completing
+      // OAuth for another account will see the claim and must leave it alone.
+      if (item.claimedAccountId && item.claimedAccountId !== player.id) {
+        remaining.push(item);
+        continue;
+      }
+      if (!item.claimedAccountId) {
+        pending[index] = { ...item, claimedAccountId: player.id };
+        if (!writePendingGuestScores(pending)) {
+          remaining.push(item);
+          continue;
+        }
+      }
+      try {
+        await enqueueScoreOutbox({
+          ...item.payload,
+          playerId: player.id,
+          playerName: player.name.trim().slice(0, 14),
+          avatarColor: player.avatarColor ?? item.payload.avatarColor,
+        });
+        adopted = true;
+      } catch {
+        // Keep the durable account claim so another OAuth tab cannot steal it.
+        remaining.push(pending[index]);
+      }
+    }
+
+    if (!writePendingGuestScores(remaining)) return adopted;
+
+    // If any score for this OAuth guest could not be moved to the durable
+    // outbox, preserve the completed handoff markers. The next startup or
+    // online retry can then resume instead of stranding the remaining score.
+    const hasRetryableScores = remaining.some((item) =>
+      item?.guestPlayerId === oauthGuestId && isRecoverableGuestScore(item, Date.now())
+    );
+    if (!hasRetryableScores) {
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+      sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_ACCOUNT_ID_KEY);
+    }
+    return adopted;
+    });
+  } catch {
+    // Storage restrictions must not break app startup or discard pending scores.
+    return false;
+  }
 }
 
 export function getScoreOutboxSize(): number {
@@ -344,9 +549,17 @@ export async function flushScoreOutbox(
           // the whole array with a stale snapshot.
           writeOutbox(after.filter((entry) => entry.id !== next.id));
           flushed++;
-        } catch {
-          // Leave the entry in place for the next online retry. Keeping it
-          // durable also makes process/tab crashes safe during the await.
+        } catch (error) {
+          // A malformed, conflicting, or rejected voucher-backed submission
+          // cannot become valid by retrying. Remove only explicit permanent
+          // client errors; keep network, auth, and server failures for retry.
+          const status = (error as { status?: number } | null)?.status;
+          if (status === 400 || status === 409 || status === 422) {
+            const after = readOutbox();
+            if (!writeOutbox(after.filter((entry) => entry.id !== next.id))) break;
+            continue;
+          }
+          // Keep transient failures durable for the next online retry.
           break;
         }
       }
