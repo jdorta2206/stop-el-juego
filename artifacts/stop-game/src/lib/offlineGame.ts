@@ -348,6 +348,17 @@ function writePendingGuestScores(entries: PendingGuestScore[]): boolean {
   }
 }
 
+const PENDING_GUEST_SCORE_LOCK = "stop-pending-guest-score";
+
+async function withPendingGuestScoreLock<T>(work: () => Promise<T>): Promise<T> {
+  // localStorage has no atomic compare-and-swap. If cross-tab locking is not
+  // available, fail closed rather than overwrite another tab's guest scores.
+  if (typeof navigator === "undefined" || !navigator.locks?.request) {
+    throw new Error("PENDING_GUEST_SCORE_LOCK_UNAVAILABLE");
+  }
+  return navigator.locks.request(PENDING_GUEST_SCORE_LOCK, { mode: "exclusive" }, work);
+}
+
 function isRecoverableGuestScore(pending: PendingGuestScore, now: number): boolean {
   const payload = pending?.payload;
   const age = now - Number(pending?.createdAt);
@@ -368,7 +379,8 @@ function isRecoverableGuestScore(pending: PendingGuestScore, now: number): boole
     vouchersValid && Number.isFinite(payload.score) && payload.score > 0;
 }
 
-export function saveGuestScoreForAuth(payload: OutboxScorePayload, guestPlayerId: string): boolean {
+export async function saveGuestScoreForAuth(payload: OutboxScorePayload, guestPlayerId: string): Promise<boolean> {
+  return withPendingGuestScoreLock(async () => {
   const now = Date.now();
   if (
     !payload || typeof guestPlayerId !== "string" || !guestPlayerId.trim() ||
@@ -404,6 +416,7 @@ export function saveGuestScoreForAuth(payload: OutboxScorePayload, guestPlayerId
   } catch {
     return false;
   }
+  });
 }
 
 export async function adoptGuestScoreAfterAuth(player: {
@@ -413,6 +426,7 @@ export async function adoptGuestScoreAfterAuth(player: {
   loginMethod?: string | null;
 }): Promise<boolean> {
   try {
+    return await withPendingGuestScoreLock(async () => {
     const oauthGuestId = sessionStorage.getItem("stop_guest_score_oauth_guest_id");
     if (
       !player?.id || !player.name?.trim() || player.loginMethod === "guest" ||
@@ -470,6 +484,7 @@ export async function adoptGuestScoreAfterAuth(player: {
       sessionStorage.removeItem(GUEST_SCORE_OAUTH_ACCOUNT_ID_KEY);
     }
     return adopted;
+    });
   } catch {
     // Storage restrictions must not break app startup or discard pending scores.
     return false;
