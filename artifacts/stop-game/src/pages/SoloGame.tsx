@@ -3099,12 +3099,26 @@ export default function SoloGame() {
                       // One-shot consent: OAuth may transfer this score only
                       // when it is launched from this explicit save action.
                       try {
-                        if (guestProfile.loginMethod === "guest" && guestProfile.id) {
-                          sessionStorage.setItem("stop_guest_score_oauth_requested_guest_id", guestProfile.id);
-                        } else {
-                          sessionStorage.removeItem("stop_guest_score_oauth_requested_guest_id");
+                        if (guestProfile.loginMethod !== "guest" || !guestProfile.id) {
+                          throw new Error("Guest identity unavailable for score handoff");
                         }
-                      } catch {}
+                        sessionStorage.setItem("stop_guest_score_oauth_requested_guest_id", guestProfile.id);
+                        if (sessionStorage.getItem("stop_guest_score_oauth_requested_guest_id") !== guestProfile.id) {
+                          throw new Error("Guest score sign-in intent could not be persisted");
+                        }
+                      } catch {
+                        toast({
+                          title: lang === "en"
+                            ? "Your score is saved on this device, but sign-in could not be started safely. Please try again."
+                            : lang === "pt"
+                            ? "A pontuação está guardada neste dispositivo, mas não foi possível iniciar sessão em segurança. Tenta novamente."
+                            : lang === "fr"
+                            ? "Ton score est enregistré sur cet appareil, mais la connexion sécurisée n'a pas pu démarrer. Réessaie."
+                            : "Tu puntuación está guardada en este dispositivo, pero no se pudo iniciar sesión de forma segura. Inténtalo de nuevo.",
+                          variant: "destructive",
+                        });
+                        return;
+                      }
                       showAuth();
                     }}
                     className="w-full py-3 rounded-xl font-black text-sm tracking-wide flex items-center justify-center gap-2"
