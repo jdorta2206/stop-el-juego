@@ -238,6 +238,7 @@ const OUTBOX_KEY = "stop-score-outbox-v1";
 const PENDING_GUEST_SCORE_KEY = "stop-pending-guest-score-v1";
 const GUEST_SCORE_OAUTH_STARTED_KEY = "stop_guest_score_oauth_started";
 const GUEST_SCORE_OAUTH_COMPLETED_KEY = "stop_guest_score_oauth_completed";
+const GUEST_SCORE_OAUTH_ACCOUNT_ID_KEY = "stop_guest_score_oauth_account_id";
 const SCORE_VOUCHER_TTL_MS = 30 * 60 * 1000;
 
 type PendingGuestScore = {
@@ -416,6 +417,7 @@ export async function adoptGuestScoreAfterAuth(player: {
     if (
       !player?.id || !player.name?.trim() || player.loginMethod === "guest" ||
       sessionStorage.getItem(GUEST_SCORE_OAUTH_COMPLETED_KEY) !== "1" ||
+      sessionStorage.getItem(GUEST_SCORE_OAUTH_ACCOUNT_ID_KEY) !== player.id ||
       !oauthGuestId
     ) return false;
 
@@ -424,6 +426,7 @@ export async function adoptGuestScoreAfterAuth(player: {
       sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
       sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
       sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_ACCOUNT_ID_KEY);
       return false;
     }
 
