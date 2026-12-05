@@ -32,6 +32,14 @@ function getApiBase(): string {
 }
 
 function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "apple") {
+  // Tie a pending guest score to this explicit OAuth attempt, not to any later
+  // unrelated login on a shared device.
+  try {
+    if (localStorage.getItem("stop-pending-guest-score-v1")) {
+      sessionStorage.setItem("stop_guest_score_oauth_started", "1");
+      sessionStorage.removeItem("stop_guest_score_oauth_completed");
+    }
+  } catch {}
   const returnPath = window.location.pathname + window.location.search;
   const handoffNonce = crypto.randomUUID();
   try {
@@ -208,6 +216,13 @@ export async function consumeAuthHandoff(): Promise<void> {
       return;
     }
 
+    // Mark only the OAuth attempt that explicitly started with a pending
+    // guest score. The app adopts it after the authenticated profile is visible.
+    try {
+      if (sessionStorage.getItem("stop_guest_score_oauth_started") === "1") {
+        sessionStorage.setItem("stop_guest_score_oauth_completed", "1");
+      }
+    } catch {}
     // Refresh usePlayer even when the startup timeout has already mounted React.
     window.dispatchEvent(new CustomEvent("stop:player-changed"));
   } catch {
