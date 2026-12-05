@@ -45,10 +45,18 @@ function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "
     const pendingScores = Array.isArray(parsedPending)
       ? parsedPending
       : parsedPending && typeof parsedPending === "object" ? [parsedPending] : [];
-    if (guestId && pendingScores.some((item: any) => item?.guestPlayerId === guestId)) {
+    const hasMatchingPendingScore = !!guestId &&
+      pendingScores.some((item: any) => item?.guestPlayerId === guestId);
+    if (hasMatchingPendingScore) {
       sessionStorage.setItem("stop_guest_score_oauth_started", "1");
       sessionStorage.setItem("stop_guest_score_oauth_guest_id", guestId);
       sessionStorage.removeItem("stop_guest_score_oauth_completed");
+    } else {
+      // A new OAuth attempt must never inherit a previous guest's unfinished
+      // handoff, otherwise that score could be assigned to an unrelated account.
+      sessionStorage.removeItem("stop_guest_score_oauth_started");
+      sessionStorage.removeItem("stop_guest_score_oauth_completed");
+      sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
     }
   } catch {}
   const returnPath = window.location.pathname + window.location.search;
