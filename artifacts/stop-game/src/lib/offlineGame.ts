@@ -392,9 +392,9 @@ export function saveGuestScoreForAuth(payload: OutboxScorePayload, guestPlayerId
       item.payload.submissionId === payload.submissionId
     );
     if (duplicate) return true;
-    // Keep several recent games instead of silently overwriting the previous one.
-    const next = [...existing, pending].slice(-20);
-    return writePendingGuestScores(next);
+    // Never evict an older verified score silently when the bounded queue is full.
+    if (existing.length >= 20) return false;
+    return writePendingGuestScores([...existing, pending]);
   } catch {
     return false;
   }
@@ -406,43 +406,48 @@ export async function adoptGuestScoreAfterAuth(player: {
   avatarColor?: string;
   loginMethod?: string | null;
 }): Promise<boolean> {
-  if (
-    !player?.id || !player.name?.trim() || player.loginMethod === "guest" ||
-    sessionStorage.getItem(GUEST_SCORE_OAUTH_COMPLETED_KEY) !== "1"
-  ) return false;
+  try {
+    if (
+      !player?.id || !player.name?.trim() || player.loginMethod === "guest" ||
+      sessionStorage.getItem(GUEST_SCORE_OAUTH_COMPLETED_KEY) !== "1"
+    ) return false;
 
-  const pending = readPendingGuestScores();
-  if (pending.length === 0) {
-    sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
-    sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+    const pending = readPendingGuestScores();
+    if (pending.length === 0) {
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+      return false;
+    }
+
+    const now = Date.now();
+    const remaining: PendingGuestScore[] = [];
+    let adopted = false;
+    for (const item of pending) {
+      if (!isRecoverableGuestScore(item, now)) continue;
+      try {
+        await enqueueScoreOutbox({
+          ...item.payload,
+          playerId: player.id,
+          playerName: player.name.trim().slice(0, 14),
+          avatarColor: player.avatarColor ?? item.payload.avatarColor,
+        });
+        adopted = true;
+      } catch {
+        // Keep this score pending if durable outbox storage is temporarily unavailable.
+        remaining.push(item);
+      }
+    }
+
+    if (!writePendingGuestScores(remaining)) return adopted;
+    if (remaining.length === 0) {
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
+    }
+    return adopted;
+  } catch {
+    // Storage restrictions must not break app startup or discard pending scores.
     return false;
   }
-
-  const now = Date.now();
-  const remaining: PendingGuestScore[] = [];
-  let adopted = false;
-  for (const item of pending) {
-    if (!isRecoverableGuestScore(item, now)) continue;
-    try {
-      await enqueueScoreOutbox({
-        ...item.payload,
-        playerId: player.id,
-        playerName: player.name.trim().slice(0, 14),
-        avatarColor: player.avatarColor ?? item.payload.avatarColor,
-      });
-      adopted = true;
-    } catch {
-      // Keep this score pending if durable outbox storage is temporarily unavailable.
-      remaining.push(item);
-    }
-  }
-
-  if (!writePendingGuestScores(remaining)) return adopted;
-  if (remaining.length === 0) {
-    sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
-    sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
-  }
-  return adopted;
 }
 
 export function getScoreOutboxSize(): number {
