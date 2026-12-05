@@ -467,6 +467,7 @@ export async function adoptGuestScoreAfterAuth(player: {
       sessionStorage.removeItem(GUEST_SCORE_OAUTH_STARTED_KEY);
       sessionStorage.removeItem(GUEST_SCORE_OAUTH_COMPLETED_KEY);
       sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
+      sessionStorage.removeItem(GUEST_SCORE_OAUTH_ACCOUNT_ID_KEY);
     }
     return adopted;
   } catch {
