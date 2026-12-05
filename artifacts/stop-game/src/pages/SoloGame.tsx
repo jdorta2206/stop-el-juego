@@ -3057,11 +3057,11 @@ export default function SoloGame() {
                   <motion.button
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
-                    onClick={() => {
+                    onClick={async () => {
                       const scoreTokens = isDailyMode
                         ? rankingScoreTokensRef.current
                         : scoreTokensRef.current;
-                      const saved = saveGuestScoreForAuth({
+                      const saved = await saveGuestScoreForAuth({
                         submissionId: gameSubmissionIdRef.current ?? createSubmissionId(),
                         playerId: player?.id ?? "guest",
                         playerName: player?.name ?? "Jugador",
