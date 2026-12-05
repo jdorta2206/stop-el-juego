@@ -3087,6 +3087,15 @@ export default function SoloGame() {
                         return;
                       }
                       trackGuestConversion();
+                      // One-shot consent: OAuth may transfer this score only
+                      // when it is launched from this explicit save action.
+                      try {
+                        if (player?.loginMethod === "guest" && player.id) {
+                          sessionStorage.setItem("stop_guest_score_oauth_requested_guest_id", player.id);
+                        } else {
+                          sessionStorage.removeItem("stop_guest_score_oauth_requested_guest_id");
+                        }
+                      } catch {}
                       showAuth();
                     }}
                     className="w-full py-3 rounded-xl font-black text-sm tracking-wide flex items-center justify-center gap-2"
