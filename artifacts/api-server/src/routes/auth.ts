@@ -22,7 +22,7 @@ import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playe
 import { withPlayerBillingLock } from "../stripeStorage";
 import { stopPlaySubscriptionRenewalsForPlayer } from "../lib/playBillingService";
 import { runAccountDeletionSteps, AccountDeletionBillingError, deleteStripeCustomerIfPresent } from "../lib/accountDeletionBilling";
-import { deletePlayerOwnedRows, deletePlayerRelationshipRows } from "../lib/playerDataCleanup";
+import { deleteLocalPlayerAccount } from "../lib/playerAccountDeletion";
 import { createDeleteAccountHandler } from "./accountDeletionRoute";
 
 const router = Router();
@@ -1056,39 +1056,7 @@ router.post("/delete-account", createDeleteAccountHandler({
           },
         ),
         deleteLocalAccount: async () => {
-      await db.transaction(async (tx) => {
-        await revokePlayerId(playerId, tx);
-        await tx.execute(sql`
-          SELECT player_id
-          FROM player_scores
-          WHERE player_id = ${playerId}
-          FOR UPDATE
-        `);
-        // The account may have no player_scores row. The durable revocation
-        // above and the playerId-based cleanup below must still run.
-  
-        // Delete user-owned records even when the OAuth identity has no
-        // player_scores profile row. Billing ledgers and revocation are handled
-        // separately below/above.
-        await deletePlayerOwnedRows(tx, playerId);
-        await deletePlayerRelationshipRows(tx, playerId);
-  
-        // Keep Google Play purchase ledgers but sever their link to the deleted
-        // account and remove stored provider payloads that may contain PII.
-        const deletedId = sql`CONCAT('deleted_', LEFT(md5(${playerId} || ${Date.now()}::text), 24))`;
-        await tx.execute(sql`
-          UPDATE play_subscriptions
-          SET player_id = ${deletedId}, raw_json = '{}', updated_at = NOW()
-          WHERE player_id = ${playerId}
-        `);
-        await tx.execute(sql`
-          UPDATE play_product_purchases
-          SET player_id = ${deletedId}, raw_json = '{}', updated_at = NOW()
-          WHERE player_id = ${playerId}
-        `);
-  
-        await tx.execute(sql`DELETE FROM player_scores WHERE player_id = ${playerId}`);
-      });
+          await db.transaction(async (tx) => deleteLocalPlayerAccount(tx, playerId));
         },
       });
     } catch (billingError) {
