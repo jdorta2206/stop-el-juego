@@ -434,9 +434,17 @@ export async function flushScoreOutbox(
           // the whole array with a stale snapshot.
           writeOutbox(after.filter((entry) => entry.id !== next.id));
           flushed++;
-        } catch {
-          // Leave the entry in place for the next online retry. Keeping it
-          // durable also makes process/tab crashes safe during the await.
+        } catch (error) {
+          // A malformed, conflicting, or rejected voucher-backed submission
+          // cannot become valid by retrying. Remove only explicit permanent
+          // client errors; keep network, auth, and server failures for retry.
+          const status = (error as { status?: number } | null)?.status;
+          if (status === 400 || status === 409 || status === 422) {
+            const after = readOutbox();
+            if (!writeOutbox(after.filter((entry) => entry.id !== next.id))) break;
+            continue;
+          }
+          // Keep transient failures durable for the next online retry.
           break;
         }
       }
