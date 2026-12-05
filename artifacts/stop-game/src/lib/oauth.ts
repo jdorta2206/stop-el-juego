@@ -43,16 +43,25 @@ function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "
       return "";
     }
   })();
-  const clearGuestHandoff = () => {
+  const clearGuestHandoff = (): boolean => {
     try {
       sessionStorage.removeItem("stop_guest_score_oauth_started");
       sessionStorage.removeItem("stop_guest_score_oauth_completed");
       sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
       sessionStorage.removeItem("stop_guest_score_oauth_nonce");
       sessionStorage.removeItem("stop_guest_score_oauth_account_id");
-    } catch {}
+      return (
+        sessionStorage.getItem("stop_guest_score_oauth_started") === null &&
+        sessionStorage.getItem("stop_guest_score_oauth_completed") === null &&
+        sessionStorage.getItem("stop_guest_score_oauth_guest_id") === null &&
+        sessionStorage.getItem("stop_guest_score_oauth_nonce") === null &&
+        sessionStorage.getItem("stop_guest_score_oauth_account_id") === null
+      );
+    } catch {
+      return false;
+    }
   };
-  clearGuestHandoff();
+  const guestHandoffMarkersCleared = clearGuestHandoff();
 
   let guestHandoffId = "";
   try {
@@ -79,6 +88,10 @@ function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "
   const returnPath = window.location.pathname + window.location.search;
   const handoffNonce = crypto.randomUUID();
   if (guestHandoffId) {
+    if (!guestHandoffMarkersCleared) {
+      window.alert("No se puede proteger la puntuación en este momento. No se ha iniciado sesión; inténtalo de nuevo.");
+      return;
+    }
     try {
       sessionStorage.setItem("stop_guest_score_oauth_started", "1");
       sessionStorage.setItem("stop_guest_score_oauth_guest_id", guestHandoffId);
@@ -90,6 +103,8 @@ function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "
       ) throw new Error("Guest score handoff markers could not be persisted");
     } catch {
       clearGuestHandoff();
+      window.alert("No se pudo proteger la puntuación. No se ha iniciado sesión para evitar perderla; inténtalo de nuevo.");
+      return;
     }
   }
   try {
