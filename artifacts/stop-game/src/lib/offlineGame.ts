@@ -245,6 +245,9 @@ type PendingGuestScore = {
   guestPlayerId: string;
   payload: OutboxScorePayload;
   createdAt: number;
+  // First authenticated account to claim this verified guest score owns the
+  // handoff. A competing OAuth tab cannot reassign it to another account.
+  claimedAccountId?: string;
 };
 
 export type OutboxScorePayload = {
@@ -447,7 +450,8 @@ export async function adoptGuestScoreAfterAuth(player: {
     const now = Date.now();
     const remaining: PendingGuestScore[] = [];
     let adopted = false;
-    for (const item of pending) {
+    for (let index = 0; index < pending.length; index++) {
+      const item = pending[index];
       // A shared device may have scores from several guests. Only the guest
       // who initiated this OAuth attempt may transfer scores to this account.
       if (item?.guestPlayerId !== oauthGuestId) {
@@ -455,6 +459,19 @@ export async function adoptGuestScoreAfterAuth(player: {
         continue;
       }
       if (!isRecoverableGuestScore(item, now)) continue;
+      // Claim durably BEFORE awaiting the outbox write. A second tab completing
+      // OAuth for another account will see the claim and must leave it alone.
+      if (item.claimedAccountId && item.claimedAccountId !== player.id) {
+        remaining.push(item);
+        continue;
+      }
+      if (!item.claimedAccountId) {
+        pending[index] = { ...item, claimedAccountId: player.id };
+        if (!writePendingGuestScores(pending)) {
+          remaining.push(item);
+          continue;
+        }
+      }
       try {
         await enqueueScoreOutbox({
           ...item.payload,
@@ -464,8 +481,8 @@ export async function adoptGuestScoreAfterAuth(player: {
         });
         adopted = true;
       } catch {
-        // Keep this score pending if durable outbox storage is temporarily unavailable.
-        remaining.push(item);
+        // Keep the durable account claim so another OAuth tab cannot steal it.
+        remaining.push(pending[index]);
       }
     }
 
