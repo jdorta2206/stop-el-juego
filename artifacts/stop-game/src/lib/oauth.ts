@@ -49,6 +49,7 @@ function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "
       sessionStorage.removeItem("stop_guest_score_oauth_completed");
       sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
       sessionStorage.removeItem("stop_guest_score_oauth_nonce");
+      sessionStorage.removeItem("stop_guest_score_oauth_account_id");
     } catch {}
   };
   clearGuestHandoff();
@@ -274,6 +275,13 @@ export async function consumeAuthHandoff(): Promise<void> {
         guestHandoffNonce &&
         guestHandoffNonce === handoffNonce
       ) {
+        // Bind the completed handoff to the exact account returned by this
+        // OAuth callback. Another tab may replace the shared player profile
+        // before adoption runs; the guest score must never follow that profile.
+        sessionStorage.setItem("stop_guest_score_oauth_account_id", user.id);
+        if (sessionStorage.getItem("stop_guest_score_oauth_account_id") !== user.id) {
+          throw new Error("Guest score handoff account could not be persisted");
+        }
         sessionStorage.setItem("stop_guest_score_oauth_completed", "1");
         if (sessionStorage.getItem("stop_guest_score_oauth_completed") !== "1") {
           throw new Error("Guest score handoff completion could not be persisted");
@@ -285,6 +293,7 @@ export async function consumeAuthHandoff(): Promise<void> {
         sessionStorage.removeItem("stop_guest_score_oauth_completed");
         sessionStorage.removeItem("stop_guest_score_oauth_guest_id");
         sessionStorage.removeItem("stop_guest_score_oauth_nonce");
+        sessionStorage.removeItem("stop_guest_score_oauth_account_id");
       } catch {}
     }
     // Refresh usePlayer even when the startup timeout has already mounted React.
