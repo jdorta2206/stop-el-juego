@@ -9,7 +9,7 @@ import { Layout } from "@/components/Layout";
 import { Button, Card, Input, Progress } from "@/components/ui";
 import { Roulette } from "@/components/Roulette";
 import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders } from "@/lib/utils";
-import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedOfflineBundle, enqueueScoreOutbox, flushScoreOutbox } from "@/lib/offlineGame";
+import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedOfflineBundle, enqueueScoreOutbox, flushScoreOutbox, saveGuestScoreForAuth } from "@/lib/offlineGame";
 import { getSelectedPackId, getPackCategories, getSafePackId, getPackById } from "@/data/categoryPacks";
 import { useCustomPacks } from "@/lib/useCustomPacks";
 import { useValidateRound, useSubmitScore, type CategoryResult, type ValidateRoundResponse } from "@workspace/api-client-react";
@@ -3058,6 +3058,33 @@ export default function SoloGame() {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.98 }}
                     onClick={() => {
+                      const scoreTokens = isDailyMode
+                        ? rankingScoreTokensRef.current
+                        : scoreTokensRef.current;
+                      const saved = saveGuestScoreForAuth({
+                        submissionId: gameSubmissionIdRef.current ?? createSubmissionId(),
+                        playerId: player?.id ?? "guest",
+                        playerName: player?.name ?? "Jugador",
+                        avatarColor: player?.avatarColor,
+                        score: totalScore,
+                        letter: isDailyMode ? dailyLetter || currentLetter || "?" : currentLetter || "?",
+                        mode: "solo",
+                        won: totalScore > aiTotalScore,
+                        scoreTokens: [...scoreTokens],
+                      }, player?.id ?? "guest");
+                      if (!saved) {
+                        toast({
+                          title: lang === "en"
+                            ? "This score cannot be saved because its server verification is unavailable or expired."
+                            : lang === "pt"
+                            ? "Esta pontuação não pode ser guardada porque a verificação do servidor não está disponível ou expirou."
+                            : lang === "fr"
+                            ? "Ce score ne peut pas être enregistré car sa vérification serveur est indisponible ou expirée."
+                            : "No se puede guardar esta puntuación porque la verificación del servidor no está disponible o ha caducado.",
+                          variant: "destructive",
+                        });
+                        return;
+                      }
                       trackGuestConversion();
                       showAuth();
                     }}
