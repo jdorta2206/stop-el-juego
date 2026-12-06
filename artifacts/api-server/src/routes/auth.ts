@@ -938,7 +938,11 @@ router.get("/tiktok/callback", async (req: Request, res: Response) => {
 // The client cannot choose an ID here. A valid existing guest token may renew
 // only its own identity; otherwise a fresh UUID is generated on the server.
 router.post("/guest-session", guestSessionLimiter, (req: Request, res: Response) => {
-  const existingId = readPlayerIdPreferHeader(req);
+  const explicitToken = req.header("x-stop-token");
+  const existingId = explicitToken ? readPlayerIdPreferHeader(req) : null;
+  if (explicitToken && !existingId) {
+    return res.status(401).json({ error: "Invalid player session" });
+  }
   if (existingId && isLoggedInId(existingId)) {
     return res.status(403).json({ error: "OAuth session cannot become a guest" });
   }
