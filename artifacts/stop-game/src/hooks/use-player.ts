@@ -157,7 +157,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       let previousToken: string | null = null;
       try {
-        previousToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
+        previousToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
         if (previousToken) headers["x-stop-token"] = previousToken;
       } catch {}
       const controller = new AbortController();
@@ -240,7 +240,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       if (current?.id !== profile.id) return null;
       // OAuth handoff writes its token before publishing the OAuth profile.
       // Do not let a guest response arriving in that interval replace it.
-      const currentToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
+      const currentToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       if (currentToken !== previousToken) return null;
 
       // Re-read the active profile immediately before committing credentials.
@@ -248,10 +248,10 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       // interleave between this check and the token write.
       const activeProfile = readStoredPlayer();
       if (activeProfile?.id !== profile.id) return null;
-      const activeToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
+      const activeToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       if (activeToken !== previousToken) return null;
 
-      localStorage.setItem(SESSION_TOKEN_KEY, data.token);
+      sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
       if (data.id !== profile.id) {
         migrateGuestLocalProgress(profile.id, data.id);
         writeStoredPlayer({ ...activeProfile, id: data.id });
@@ -358,7 +358,9 @@ async function tryRestoreFrom(apiBase: string, shouldCommit: () => boolean = () 
     const headers: Record<string, string> = {};
     let token: string | null = null;
     try {
-      token = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
+      token = expectedPlayerId?.startsWith("guest_")
+        ? sessionStorage.getItem(SESSION_TOKEN_KEY)
+        : localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
       if (token) headers["x-stop-token"] = token;
     } catch {}
     const canCommitCurrentSession = () => {
