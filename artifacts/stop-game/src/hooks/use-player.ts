@@ -201,14 +201,28 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
           }),
         ]);
         if (!guestKey) return null;
-        response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
-          method: "POST",
-          credentials: "include",
-          headers,
-          body: JSON.stringify({ guestKey }),
-          signal: controller.signal,
-        });
-        if (!response.ok) return null;
+        // Retry only transient transport/server throttling failures. A 4xx
+        // response is a real rejection (for example an OAuth identity conflict)
+        // and must fail closed rather than being retried as if it were offline.
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
+              method: "POST",
+              credentials: "include",
+              headers,
+              body: JSON.stringify({ guestKey }),
+              signal: controller.signal,
+            });
+            if (response.ok) break;
+            if (response.status < 500 && response.status !== 429) return null;
+          } catch {
+            if (controller.signal.aborted || attempt === 2) return null;
+          }
+          if (attempt < 2) {
+            await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+          }
+        }
+        if (!response!?.ok) return null;
         data = await response.json();
       } finally {
         clearTimeout(timeout);
