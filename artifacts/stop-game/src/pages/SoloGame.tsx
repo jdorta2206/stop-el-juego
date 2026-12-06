@@ -807,7 +807,7 @@ export default function SoloGame() {
     try {
       // Ensure the server has signed this guest identity before it issues
       // round vouchers; on failure the game still falls back to offline play.
-      if (player?.loginMethod === "guest") await ensureGuestSession(player);
+      if (player) await ensureGuestSession(player);
       // ⏱️ Timeout duro de 25s: si la IA del backend se cuelga con
       // respuestas inválidas / palabras inventadas, NO dejamos al usuario
       // atascado en "EL JUICIO". Disparamos el fallback offline / RESULTS.
