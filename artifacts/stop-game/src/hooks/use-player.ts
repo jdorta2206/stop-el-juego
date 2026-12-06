@@ -205,12 +205,23 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
           if (attempt < 2) {
             const retryAfter = response?.status === 429 ? response.headers.get("Retry-After") : null;
             const retrySeconds = retryAfter ? Number(retryAfter) : NaN;
+            const retryDateDelay = retryAfter && !Number.isFinite(retrySeconds)
+              ? Math.max(0, Date.parse(retryAfter) - Date.now())
+              : NaN;
             const retryDelay = Number.isFinite(retrySeconds) && retrySeconds >= 0
-              ? Math.min(5_000, retrySeconds * 1_000)
-              : 250 * (attempt + 1);
-            // Do not wait past the shared eight-second session deadline.
-            if (retryDelay >= 7_500 && controller.signal.aborted) return null;
-            await new Promise((resolve) => setTimeout(resolve, retryDelay));
+              ? retrySeconds * 1_000
+              : Number.isFinite(retryDateDelay) ? retryDateDelay : 250 * (attempt + 1);
+            // If Retry-After exceeds the remaining deadline, stop instead of
+            // retrying early and violating the server's throttle instruction.
+            if (retryDelay >= 7_500) return null;
+            await new Promise<void>((resolve) => {
+              const timer = setTimeout(resolve, retryDelay);
+              controller.signal.addEventListener("abort", () => {
+                clearTimeout(timer);
+                resolve();
+              }, { once: true });
+            });
+            if (controller.signal.aborted) return null;
           }
         }
         if (!response?.ok) {
