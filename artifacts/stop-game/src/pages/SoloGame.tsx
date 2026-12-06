@@ -3018,10 +3018,7 @@ export default function SoloGame() {
                 );
               })()}
 
-              {/* Guest prompt: score not saved → convert to a logged-in account
-                  so the player appears in the weekly/global ranking. Guests are
-                  never written to the leaderboard server-side, so this is the
-                  only path to get them counted. */}
+              {/* A player without a local profile must create one before a score can be saved. */}
               {round >= maxRounds && !player && (
                 <motion.div
                   initial={{ opacity: 0, y: 8, scale: 0.97 }}
