@@ -124,7 +124,16 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       let response: Response;
       let data: any;
       try {
-        const guestKey = await getOrCreateGuestSessionKey();
+        // The 8-second deadline must also cover waiting for the cross-tab
+        // Web Lock. Aborting fetch alone cannot release a suspended tab's lock.
+        const guestKey = await Promise.race([
+          getOrCreateGuestSessionKey(),
+          new Promise<null>((resolve) => {
+            const onAbort = () => resolve(null);
+            if (controller.signal.aborted) onAbort();
+            else controller.signal.addEventListener("abort", onAbort, { once: true });
+          }),
+        ]);
         if (!guestKey) return null;
         response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
           method: "POST",
