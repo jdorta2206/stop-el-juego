@@ -109,7 +109,7 @@ export const halloweenScareLimiter = limiter("halloween-scare", 60_000, 60, (req
 export const presenceLimiter = limiter("presence", 60_000, 90, playerKey);
 export const authLimiter = limiter("auth", 5 * 60_000, 20, (req) => ipKeyGenerator(req.ip ?? ""), { skipSuccessfulRequests: true });
 // Guest keys are cheap to mint, so cap successful and failed session creation by source IP.
-export const guestSessionLimiter = limiter("guest-session", 10 * 60_000, 10, (req) => ipKeyGenerator(req.ip ?? ""));
+export const guestSessionLimiter = limiter("guest-session", 10 * 60_000, 30, (req) => ipKeyGenerator(req.ip ?? ""));
 // Mass-push actions need a much tighter limit than ordinary panel login attempts.
 export const adminBroadcastLimiter = limiter("admin-broadcast", 10 * 60_000, 1, (req) => ipKeyGenerator(req.ip ?? ""));
 export const scoreLimiter = limiter("score", 5 * 60_000, 30, playerKey);
