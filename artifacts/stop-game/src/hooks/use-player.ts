@@ -46,23 +46,39 @@ function readStoredPlayer(): PlayerProfile | null {
   } catch { return null; }
 }
 
-export async function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<boolean> {
-  if (!profile.id || isLoggedInId(profile.id)) return true;
-  try {
-    const response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: profile.id }),
-    });
-    if (!response.ok) return false;
-    const data = await response.json();
-    if (data?.id !== profile.id || typeof data?.token !== "string" || !data.token) return false;
-    localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-    return true;
-  } catch {
-    return false;
-  }
+let guestSessionPromise: Promise<boolean> | null = null;
+
+export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<boolean> {
+  if (!profile.id || isLoggedInId(profile.id)) return Promise.resolve(true);
+  if (guestSessionPromise) return guestSessionPromise;
+  guestSessionPromise = (async () => {
+    try {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      try {
+        const existingToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
+        if (existingToken) headers["x-stop-token"] = existingToken;
+      } catch {}
+      const response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
+        method: "POST",
+        credentials: "include",
+        headers,
+      });
+      if (!response.ok) return false;
+      const data = await response.json();
+      if (typeof data?.id !== "string" || !data.id || typeof data?.token !== "string" || !data.token) return false;
+      localStorage.setItem(SESSION_TOKEN_KEY, data.token);
+      if (data.id !== profile.id) {
+        const current = readStoredPlayer();
+        if (current?.id === profile.id) writeStoredPlayer({ ...current, id: data.id });
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      guestSessionPromise = null;
+    }
+  })();
+  return guestSessionPromise;
 }
 
 function writeStoredPlayer(profile: PlayerProfile | null) {
