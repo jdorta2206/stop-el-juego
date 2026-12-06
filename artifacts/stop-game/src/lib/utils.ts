@@ -25,6 +25,14 @@ export function getApiUrl(): string {
 export function getSessionToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
+    const rawProfile = window.localStorage?.getItem("stop_player_v2");
+    const profile = rawProfile ? JSON.parse(rawProfile) as { id?: string; loginMethod?: string | null } : null;
+    const isGuest = profile?.loginMethod === "guest" || profile?.id?.startsWith("guest_");
+    if (isGuest) {
+      // Guest sessions are tab-scoped; never let a shared OAuth token from
+      // another tab replace the explicit guest identity on ranking requests.
+      return window.sessionStorage?.getItem("stop_session_token") || null;
+    }
     return (
       window.localStorage?.getItem("stop_session_token") ||
       window.sessionStorage?.getItem("stop_session_token") ||
