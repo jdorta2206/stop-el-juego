@@ -144,6 +144,14 @@ function readStoredPlayer(): PlayerProfile | null {
   } catch { return null; }
 }
 
+function getUnexpiredGuestTokenId(token: string | null): string | null {
+  if (!token) return null;
+  const parts = token.split(".");
+  if (parts.length !== 3 || !parts[0].startsWith("guest_")) return null;
+  const expiresAt = Number(parts[1]);
+  return Number.isSafeInteger(expiresAt) && expiresAt > Date.now() ? parts[0] : null;
+}
+
 const guestSessionPromises = new Map<string, Promise<string | null>>();
 
 export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<string | null> {
@@ -177,7 +185,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
         ]);
         if (!guestKey) {
           trackClientError(new Error("Guest session setup timed out"), null, { flow: "guest_session", reason: "key_setup_timeout" });
-          return null;
+          return getUnexpiredGuestTokenId(previousToken);
         }
         // Retry only transient transport/server throttling failures. A 4xx
         // response is a real rejection (for example an OAuth identity conflict)
@@ -199,7 +207,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
           } catch {
             if (controller.signal.aborted || attempt === 2) {
               trackClientError(new Error("Guest session request failed"), null, { flow: "guest_session", reason: controller.signal.aborted ? "timeout" : "network_error" });
-              return null;
+              return getUnexpiredGuestTokenId(previousToken);
             }
           }
           if (attempt < 2) {
@@ -226,7 +234,9 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
         }
         if (!response?.ok) {
           trackClientError(new Error("Guest session service unavailable"), null, { flow: "guest_session", reason: "server_error" });
-          return null;
+          return response && response.status < 500 && response.status !== 429
+            ? null
+            : getUnexpiredGuestTokenId(previousToken);
         }
         data = await response.json();
       } finally {
