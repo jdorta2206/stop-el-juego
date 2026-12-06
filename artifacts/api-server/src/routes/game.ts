@@ -1632,7 +1632,7 @@ router.post("/validate", guestTrafficLimiter, async (req, res) => {
   // 🔒 Anti-cheat: hand back a signed, single-use voucher attesting the
   // server-computed base score for this round. The client returns it when
   // submitting the final game score so the leaderboard can't be fabricated.
-  const scoreToken = issueScoreToken(playerTotalScore, validatedCollectionWords, requestedGameMode, aiTotalScore, playerId);
+  const scoreToken = issueScoreToken(playerTotalScore, validatedCollectionWords, requestedGameMode, aiTotalScore, playerId ?? "");
   // Daily challenge scores also enter the global leaderboard. Keep independent
   // single-use proofs so saving either ranking cannot consume the other's proof.
   const rankingScoreToken = requestedGameMode === "daily"
