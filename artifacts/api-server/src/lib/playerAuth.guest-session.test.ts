@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 let deriveGuestPlayerId: typeof import("./playerAuth")["deriveGuestPlayerId"];
 
 beforeAll(async () => {
+  process.env.DATABASE_URL ||= "postgres://stop_test:stop_test@127.0.0.1:5432/stop_test";
   process.env.SESSION_SECRET = "guest-session-identity-test-secret-32";
   const auth = await import("./playerAuth");
   deriveGuestPlayerId = auth.deriveGuestPlayerId;
