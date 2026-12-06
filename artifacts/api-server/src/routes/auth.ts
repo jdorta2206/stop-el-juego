@@ -941,13 +941,14 @@ router.post("/guest-session", (req: Request, res: Response) => {
   if (existingId && isLoggedInId(existingId)) {
     return res.status(403).json({ error: "OAuth session cannot become a guest" });
   }
-  // Tabs sharing the same guest profile must converge on one server-signed
-  // identity even when their first session requests race.
-  const requestedId = typeof req.body?.id === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.body.id)
-      ? req.body.id
-      : null;
-  const guestId = existingId ?? requestedId ?? crypto.randomUUID();
+  // Tabs sharing the same device-held secret converge on one identity.
+  // A caller cannot mint a session for an arbitrary public guest UUID.
+  const guestKey = typeof req.body?.guestKey === "string" ? req.body.guestKey : "";
+  const derivedGuestId = existingId ? null : deriveGuestPlayerId(guestKey);
+  if (!existingId && !derivedGuestId) {
+    return res.status(400).json({ error: "Invalid guest session key" });
+  }
+  const guestId = existingId ?? derivedGuestId!;
   // Guest credentials are returned to the client for X-Stop-Token use.
   // Do not set the shared HttpOnly cookie here: a delayed guest response must
   // never overwrite a newer OAuth cookie established in the meantime.
