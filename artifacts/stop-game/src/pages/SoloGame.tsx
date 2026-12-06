@@ -111,6 +111,7 @@ function getTodayStr(): string {
 
 export default function SoloGame() {
   const { player, showAuth } = usePlayer();
+  const guestSessionPlayerIdRef = useRef<string | null>(null);
   const { isPremium, loading: premiumLoading, error: premiumError } = usePremium(player?.id);
   // Fail closed consistently across Solo, Home and Rooms: if Premium cannot be
   // verified, do not show rewarded or interstitial ads until the status is known.
@@ -807,7 +808,11 @@ export default function SoloGame() {
     try {
       // Ensure the server has signed this guest identity before it issues
       // round vouchers; on failure the game still falls back to offline play.
-      if (player) await ensureGuestSession(player);
+      if (player) {
+        const signedPlayerId = await ensureGuestSession(player);
+        if (!signedPlayerId) throw new Error("guest-session-unavailable");
+        guestSessionPlayerIdRef.current = signedPlayerId;
+      }
       // ⏱️ Timeout duro de 25s: si la IA del backend se cuelga con
       // respuestas inválidas / palabras inventadas, NO dejamos al usuario
       // atascado en "EL JUICIO". Disparamos el fallback offline / RESULTS.
@@ -1210,7 +1215,7 @@ export default function SoloGame() {
     submitScoreMutation.mutate({
       data: {
         submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
-        playerId: player.id,
+        playerId: guestSessionPlayerIdRef.current || player.id,
         playerName: player.name,
         avatarColor: player.avatarColor,
         score: finalScore,
