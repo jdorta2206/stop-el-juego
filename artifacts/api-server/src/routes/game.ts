@@ -1626,11 +1626,11 @@ router.post("/validate", async (req, res) => {
   // 🔒 Anti-cheat: hand back a signed, single-use voucher attesting the
   // server-computed base score for this round. The client returns it when
   // submitting the final game score so the leaderboard can't be fabricated.
-  const scoreToken = issueScoreToken(playerTotalScore, validatedCollectionWords, requestedGameMode, aiTotalScore);
+  const scoreToken = issueScoreToken(playerTotalScore, validatedCollectionWords, requestedGameMode, aiTotalScore, playerId);
   // Daily challenge scores also enter the global leaderboard. Keep independent
   // single-use proofs so saving either ranking cannot consume the other's proof.
   const rankingScoreToken = requestedGameMode === "daily"
-    ? issueScoreToken(playerTotalScore, validatedCollectionWords, "solo", aiTotalScore)
+    ? issueScoreToken(playerTotalScore, validatedCollectionWords, "solo", aiTotalScore, playerId)
     : null;
 
   const response = ValidateRoundResponse.parse({
