@@ -26,18 +26,19 @@ export function getSessionToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
     const rawProfile = window.localStorage?.getItem("stop_player_v2");
-    const profile = rawProfile ? JSON.parse(rawProfile) as { id?: string; loginMethod?: string | null } : null;
-    const isGuest = profile?.loginMethod === "guest" || profile?.id?.startsWith("guest_");
+    const storedProfile = rawProfile ? JSON.parse(rawProfile) as { id?: string; loginMethod?: string | null } : null;
+    // The active tab identity is deliberately separate from the shared profile:
+    // another tab may complete OAuth while this tab is finishing a guest round.
+    const tabPlayerId = window.sessionStorage?.getItem("stop_tab_player_id") || storedProfile?.id || null;
+    const isGuest = tabPlayerId?.startsWith("guest_") || (tabPlayerId === storedProfile?.id && storedProfile?.loginMethod === "guest");
     const localToken = window.localStorage?.getItem("stop_session_token") || null;
     const tabToken = window.sessionStorage?.getItem("stop_session_token") || null;
     if (isGuest) {
-      // Guest sessions are tab-scoped; only send a token for the active
-      // profile, never a shared OAuth token from another tab.
-      return tabToken?.split(".")[0] === profile?.id ? tabToken : null;
+      return tabToken?.split(".")[0] === tabPlayerId ? tabToken : null;
     }
-    if (profile?.id) {
-      if (localToken?.split(".")[0] === profile.id) return localToken;
-      if (tabToken?.split(".")[0] === profile.id) return tabToken;
+    if (tabPlayerId) {
+      if (tabToken?.split(".")[0] === tabPlayerId) return tabToken;
+      if (localToken?.split(".")[0] === tabPlayerId) return localToken;
       return null;
     }
     return localToken || tabToken;
