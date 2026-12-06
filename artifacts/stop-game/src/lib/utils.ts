@@ -28,16 +28,19 @@ export function getSessionToken(): string | null {
     const rawProfile = window.localStorage?.getItem("stop_player_v2");
     const profile = rawProfile ? JSON.parse(rawProfile) as { id?: string; loginMethod?: string | null } : null;
     const isGuest = profile?.loginMethod === "guest" || profile?.id?.startsWith("guest_");
+    const localToken = window.localStorage?.getItem("stop_session_token") || null;
+    const tabToken = window.sessionStorage?.getItem("stop_session_token") || null;
     if (isGuest) {
-      // Guest sessions are tab-scoped; never let a shared OAuth token from
-      // another tab replace the explicit guest identity on ranking requests.
-      return window.sessionStorage?.getItem("stop_session_token") || null;
+      // Guest sessions are tab-scoped; only send a token for the active
+      // profile, never a shared OAuth token from another tab.
+      return tabToken?.split(".")[0] === profile?.id ? tabToken : null;
     }
-    return (
-      window.localStorage?.getItem("stop_session_token") ||
-      window.sessionStorage?.getItem("stop_session_token") ||
-      null
-    );
+    if (profile?.id) {
+      if (localToken?.split(".")[0] === profile.id) return localToken;
+      if (tabToken?.split(".")[0] === profile.id) return tabToken;
+      return null;
+    }
+    return localToken || tabToken;
   } catch {
     return null;
   }
