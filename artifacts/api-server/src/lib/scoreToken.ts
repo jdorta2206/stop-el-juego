@@ -58,9 +58,10 @@ export function issueScoreToken(
   collectionWords: Array<{ word: string; category: string }> = [],
   mode: ScoreVoucherMode = "solo",
   aiBase = 0,
+  playerId: string | null = null,
 ): string | null {
   const secret = getSigningSecret();
-  if (!secret) return null;
+  if (!secret || !playerId) return null;
   const safeBase = Math.max(0, Math.min(100_000, Math.floor(base)));
   const exp = Date.now() + TTL_MS;
   const jti = crypto.randomBytes(9).toString("base64url");
@@ -76,7 +77,8 @@ export function issueScoreToken(
     mode === "daily" || mode === "multiplayer" ? mode : "solo";
   const safeAiBase = Math.max(0, Math.min(100_000, Math.floor(aiBase)));
   const collectionData = Buffer.from(JSON.stringify(safeCollectionWords), "utf8").toString("base64url");
-  const payload = `${safeBase}.${KIND_ROUND}.${exp}.${jti}.${safeMode}.${safeAiBase}.${collectionData}`;
+  const identityData = Buffer.from(playerId, "utf8").toString("base64url");
+  const payload = `${safeBase}.${KIND_ROUND}.${exp}.${jti}.${safeMode}.${safeAiBase}.${collectionData}.${identityData}`;
   return `${payload}.${sign(secret, payload)}`;
 }
 
@@ -87,6 +89,7 @@ type VerifiedVoucher = {
   mode: ScoreVoucherMode | null;
   aiBase: number | null;
   collectionWords: Array<{ word: string; category: string }>;
+  playerId: string | null;
 };
 
 function parseVerifiedVoucher(
@@ -96,19 +99,23 @@ function parseVerifiedVoucher(
 ): VerifiedVoucher | null {
   if (typeof token !== "string" || token.length > MAX_TOKEN_LENGTH) return null;
   const parts = token.split(".");
-  if (parts.length !== 5 && parts.length !== 6 && parts.length !== 7 && parts.length !== 8) return null;
+  if (parts.length !== 5 && parts.length !== 6 && parts.length !== 7 && parts.length !== 8 && parts.length !== 9) return null;
 
   const [baseStr, kind, expStr, jti] = parts;
   const mode = parts.length >= 7
     ? (parts[4] === "daily" || parts[4] === "multiplayer" || parts[4] === "solo" ? parts[4] : null)
     : null;
-  const hasAiBase = parts.length === 8;
+  const hasIdentity = parts.length === 9;
+  const hasAiBase = parts.length === 8 || hasIdentity;
   const aiBaseStr = hasAiBase ? parts[5] : "0";
   const collectionData = hasAiBase ? parts[6] : parts.length === 7 ? parts[5] : parts.length === 6 ? parts[4] : "";
-  const sig = hasAiBase ? parts[7] : parts.length === 7 ? parts[6] : parts.length === 6 ? parts[5] : parts[4];
+  const identityData = hasIdentity ? parts[7] : "";
+  const sig = hasIdentity ? parts[8] : hasAiBase ? parts[7] : parts.length === 7 ? parts[6] : parts.length === 6 ? parts[5] : parts[4];
   if (kind !== KIND_ROUND || !jti || !sig) return null;
 
-  const payload = hasAiBase
+  const payload = hasIdentity
+    ? `${baseStr}.${kind}.${expStr}.${jti}.${parts[4]}.${aiBaseStr}.${collectionData}.${identityData}`
+    : hasAiBase
     ? `${baseStr}.${kind}.${expStr}.${jti}.${parts[4]}.${aiBaseStr}.${collectionData}`
     : parts.length === 7
       ? `${baseStr}.${kind}.${expStr}.${jti}.${parts[4]}.${collectionData}`
@@ -151,7 +158,12 @@ function parseVerifiedVoucher(
     }
   }
 
-  return { base: b, exp, jti, mode, aiBase, collectionWords };
+  let playerId: string | null = null;
+  if (hasIdentity) {
+    try { playerId = Buffer.from(identityData, "base64url").toString("utf8"); } catch { return null; }
+    if (!playerId || playerId.length > 128) return null;
+  }
+  return { base: b, exp, jti, mode, aiBase, collectionWords, playerId };
 }
 
 /** Legacy in-process helper retained for tests. */
@@ -191,6 +203,7 @@ export function sumVerifiedBase(
 export async function sumVerifiedBasePersistent(
   tokens: unknown,
   maxTokens = Number.POSITIVE_INFINITY,
+  expectedPlayerId?: string,
 ): Promise<{
   base: number;
   verified: number;
@@ -200,7 +213,7 @@ export async function sumVerifiedBasePersistent(
   voucherJtis: string[];
 }> {
   const empty = { base: 0, verified: 0, collectionWords: [], mode: null, aiBase: 0, voucherJtis: [] as string[] };
-  if (!Array.isArray(tokens) || tokens.length === 0 || tokens.length > MAX_TOKEN_BATCH) return empty;
+  if (!expectedPlayerId || !Array.isArray(tokens) || tokens.length === 0 || tokens.length > MAX_TOKEN_BATCH) return empty;
   const secret = getSigningSecret();
   if (!secret) return empty;
 
@@ -220,7 +233,7 @@ export async function sumVerifiedBasePersistent(
 
   for (const token of tokens) {
     const voucher = parseVerifiedVoucher(token, secret, now);
-    if (!voucher) continue;
+    if (!voucher || voucher.playerId !== expectedPlayerId) continue;
     validBases.push({
       base: voucher.base,
       jti: voucher.jti,
