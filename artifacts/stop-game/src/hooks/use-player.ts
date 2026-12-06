@@ -46,40 +46,54 @@ function readStoredPlayer(): PlayerProfile | null {
   } catch { return null; }
 }
 
-let guestSessionPromise: Promise<string | null> | null = null;
+const guestSessionPromises = new Map<string, Promise<string | null>>();
 
 export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<string | null> {
   if (!profile.id) return Promise.resolve(null);
   if (isLoggedInId(profile.id)) return Promise.resolve(profile.id);
-  if (guestSessionPromise) return guestSessionPromise;
-  guestSessionPromise = (async () => {
+  const existingPromise = guestSessionPromises.get(profile.id);
+  if (existingPromise) return existingPromise;
+
+  const request = (async () => {
     try {
       const headers: Record<string, string> = { "Content-Type": "application/json" };
+      let previousToken: string | null = null;
       try {
-        const existingToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
-        if (existingToken) headers["x-stop-token"] = existingToken;
+        previousToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
+        if (previousToken) headers["x-stop-token"] = previousToken;
       } catch {}
       const response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
         method: "POST",
         credentials: "include",
         headers,
+        body: JSON.stringify({ id: profile.id }),
       });
       if (!response.ok) return null;
       const data = await response.json();
       if (typeof data?.id !== "string" || !data.id || typeof data?.token !== "string" || !data.token) return null;
+
+      // A late guest response must not replace credentials after this tab has
+      // switched to another profile (for example, a completed OAuth login).
+      const current = readStoredPlayer();
+      const currentToken = (() => {
+        try { return localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY); }
+        catch { return null; }
+      })();
+      if (current?.id !== profile.id || currentToken !== previousToken) return null;
+
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-      if (data.id !== profile.id) {
-        const current = readStoredPlayer();
-        if (current?.id === profile.id) writeStoredPlayer({ ...current, id: data.id });
-      }
+      if (data.id !== profile.id) writeStoredPlayer({ ...current, id: data.id });
       return data.id;
     } catch {
       return null;
-    } finally {
-      guestSessionPromise = null;
     }
   })();
-  return guestSessionPromise;
+
+  guestSessionPromises.set(profile.id, request);
+  void request.finally(() => {
+    if (guestSessionPromises.get(profile.id) === request) guestSessionPromises.delete(profile.id);
+  });
+  return request;
 }
 
 function writeStoredPlayer(profile: PlayerProfile | null) {
