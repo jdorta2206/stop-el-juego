@@ -26,21 +26,34 @@ function isLoggedInId(id: string | null | undefined): boolean {
   return !!id && OAUTH_ID_PREFIXES.some((p) => id.startsWith(p));
 }
 
-function getOrCreateGuestSessionKey(): string | null {
+async function getOrCreateGuestSessionKey(): Promise<string | null> {
+  const getOrCreate = (): string | null => {
+    try {
+      const existing = localStorage.getItem(GUEST_SESSION_KEY);
+      if (existing && /^[A-Za-z0-9_-]{43}$/.test(existing)) return existing;
+      const bytes = new Uint8Array(32);
+      crypto.getRandomValues(bytes);
+      let binary = "";
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      const key = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+      localStorage.setItem(GUEST_SESSION_KEY, key);
+      return key;
+    } catch {
+      return null;
+    }
+  };
+  // Web Locks coordinates first-time key creation across tabs sharing origin.
   try {
-    const existing = localStorage.getItem(GUEST_SESSION_KEY);
-    if (existing && /^[A-Za-z0-9_-]{43}$/.test(existing)) return existing;
-    const bytes = new Uint8Array(32);
-    crypto.getRandomValues(bytes);
-    let binary = "";
-    for (const byte of bytes) binary += String.fromCharCode(byte);
-    const key = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-    localStorage.setItem(GUEST_SESSION_KEY, key);
-    return key;
+    const locks = typeof navigator !== "undefined"
+      ? (navigator as Navigator & { locks?: { request<T>(name: string, callback: () => T | Promise<T>): Promise<T> } }).locks
+      : undefined;
+    if (locks) return await locks.request("stop-guest-session-key-v1", getOrCreate);
   } catch {
     return null;
   }
+  return getOrCreate();
 }
+
 function readStoredPlayer(): PlayerProfile | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -83,7 +96,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       let response: Response;
       let data: any;
       try {
-        const guestKey = getOrCreateGuestSessionKey();
+        const guestKey = await getOrCreateGuestSessionKey();
         if (!guestKey) return null;
         response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
           method: "POST",
