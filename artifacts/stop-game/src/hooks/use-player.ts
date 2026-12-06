@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { AVATAR_COLORS, getApiUrl } from "@/lib/utils";
+import { trackClientError } from "@/lib/analyticsClient";
 
 const SESSION_TOKEN_KEY = "stop_session_token";
 const GUEST_SESSION_KEY = "stop_guest_session_key_v1";
@@ -210,7 +211,10 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
             else controller.signal.addEventListener("abort", onAbort, { once: true });
           }),
         ]);
-        if (!guestKey) return null;
+        if (!guestKey) {
+          trackClientError(new Error("Guest session setup timed out"), null, { flow: "guest_session", reason: "key_setup_timeout" });
+          return null;
+        }
         // Retry only transient transport/server throttling failures. A 4xx
         // response is a real rejection (for example an OAuth identity conflict)
         // and must fail closed rather than being retried as if it were offline.
@@ -224,15 +228,24 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
               signal: controller.signal,
             });
             if (response.ok) break;
-            if (response.status < 500 && response.status !== 429) return null;
+            if (response.status < 500 && response.status !== 429) {
+              trackClientError(new Error("Guest session rejected (HTTP " + response.status + ")"), null, { flow: "guest_session", reason: "http_" + response.status });
+              return null;
+            }
           } catch {
-            if (controller.signal.aborted || attempt === 2) return null;
+            if (controller.signal.aborted || attempt === 2) {
+              trackClientError(new Error("Guest session request failed"), null, { flow: "guest_session", reason: controller.signal.aborted ? "timeout" : "network_error" });
+              return null;
+            }
           }
           if (attempt < 2) {
             await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
           }
         }
-        if (!response?.ok) return null;
+        if (!response?.ok) {
+          trackClientError(new Error("Guest session service unavailable"), null, { flow: "guest_session", reason: "server_error" });
+          return null;
+        }
         data = await response.json();
       } finally {
         clearTimeout(timeout);
