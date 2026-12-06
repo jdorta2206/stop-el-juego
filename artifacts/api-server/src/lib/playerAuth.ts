@@ -33,6 +33,19 @@ function getSigningSecret(): string | null {
   return null;
 }
 
+/** Derive a stable guest id from a high-entropy device-held secret.
+ * The public UUID alone is never sufficient to mint a session for that guest.
+ */
+export function deriveGuestPlayerId(guestKey: string): string | null {
+  const secret = getSigningSecret();
+  if (!secret || !/^[A-Za-z0-9_-]{43}$/.test(guestKey)) return null;
+  const bytes = crypto.createHmac("sha256", secret).update(`stop-guest:${guestKey}`).digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
+
 export function signPlayerToken(playerId: string): string | null {
   const secret = getSigningSecret();
   if (!secret) return null;
