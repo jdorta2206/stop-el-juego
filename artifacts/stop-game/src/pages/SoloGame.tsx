@@ -345,41 +345,49 @@ export default function SoloGame() {
   // y cada vez que el navegador anuncie que vuelve la red.
   useEffect(() => {
     let cancelled = false;
+    let flushing = false;
     const tryFlush = async () => {
-      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      if (flushing || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
       if (!player?.id) return;
-      // Use this tab's identity, not the shared profile which another tab
-      // may have changed through OAuth while this guest tab was offline.
-      let tabPlayerId = player.id;
-      try { tabPlayerId = sessionStorage.getItem("stop_tab_player_id") || tabPlayerId; } catch {}
-      const tabProfile = {
-        id: tabPlayerId,
-        loginMethod: tabPlayerId.startsWith("guest_") ? "guest" : player.loginMethod,
-      };
-      const signedPlayerId = await ensureGuestSession(tabProfile);
-      if (cancelled || !signedPlayerId) return;
-      const sessionToken = getSessionToken();
-      if (!sessionToken || sessionToken.split(".")[0] !== signedPlayerId) return;
-      const res = await flushScoreOutbox(
-        (payload) => submitScore(payload, { headers: { "x-stop-token": sessionToken } }),
-        signedPlayerId,
-      );
-      if (cancelled || res.flushed <= 0) return;
-      queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
-      const n = res.flushed;
-      const msg =
-        lang === "en" ? `${n} pending score${n > 1 ? "s" : ""} synced!` :
-        lang === "pt" ? `${n} pontuação${n > 1 ? "ões" : ""} pendente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!` :
-        lang === "fr" ? `${n} score${n > 1 ? "s" : ""} en attente synchronisé${n > 1 ? "s" : ""} !` :
-        `¡${n} puntuación${n > 1 ? "es" : ""} pendiente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!`;
-      toast({ title: "🛰️ " + msg });
+      flushing = true;
+      try {
+        // Use this tab's identity, not the shared profile which another tab
+        // may have changed through OAuth while this guest tab was offline.
+        let tabPlayerId = player.id;
+        try { tabPlayerId = sessionStorage.getItem("stop_tab_player_id") || tabPlayerId; } catch {}
+        const tabProfile = {
+          id: tabPlayerId,
+          loginMethod: tabPlayerId.startsWith("guest_") ? "guest" : player.loginMethod,
+        };
+        const signedPlayerId = await ensureGuestSession(tabProfile);
+        if (cancelled || !signedPlayerId) return;
+        const sessionToken = getSessionToken();
+        if (!sessionToken || sessionToken.split(".")[0] !== signedPlayerId) return;
+        const res = await flushScoreOutbox(
+          (payload) => submitScore(payload, { headers: { "x-stop-token": sessionToken } }),
+          signedPlayerId,
+        );
+        if (cancelled || res.flushed <= 0) return;
+        queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
+        const n = res.flushed;
+        const msg =
+          lang === "en" ? `${n} pending score${n > 1 ? "s" : ""} synced!` :
+          lang === "pt" ? `${n} pontuação${n > 1 ? "ões" : ""} pendente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!` :
+          lang === "fr" ? `${n} score${n > 1 ? "s" : ""} en attente synchronisé${n > 1 ? "s" : ""} !` :
+          `¡${n} puntuación${n > 1 ? "es" : ""} pendiente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!`;
+        toast({ title: "🛰️ " + msg });
+      } finally {
+        flushing = false;
+      }
     };
-    const handleOnline = () => { void tryFlush().catch(() => {}); };
+    const handleRetry = () => { void tryFlush().catch(() => {}); };
     void tryFlush().catch(() => {});
-    window.addEventListener("online", handleOnline);
+    window.addEventListener("online", handleRetry);
+    window.addEventListener("stop:guest-session-ready", handleRetry);
     return () => {
       cancelled = true;
-      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("online", handleRetry);
+      window.removeEventListener("stop:guest-session-ready", handleRetry);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player?.id]);
