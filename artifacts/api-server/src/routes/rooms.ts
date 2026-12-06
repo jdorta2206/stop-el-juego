@@ -10,7 +10,7 @@ import { recordHalloweenEvent, recordHalloweenScareEvents, getHalloweenEventYear
 import { isHappyHourActiveForTimeZone, isHappyHourActiveForTzOffset, HAPPY_HOUR_MULTIPLIER } from "../lib/happyHour";
 import { isWordValidAsync, HALLOWEEN_CATEGORY_ALIASES } from "./game";
 import { writeLimiter, roomJoinLimiter, halloweenScareLimiter } from "../middlewares/rateLimit";
-import { verifyClaimedIdentity, readPlayerId, isLoggedInId, isAuthConfigured } from "../lib/playerAuth";
+import { verifyClaimedIdentity, readPlayerId, readPlayerIdPreferHeader, isLoggedInId, isAuthConfigured } from "../lib/playerAuth";
 import { hasRoomPlayerNameCollision } from "../lib/roomPlayerIdentity";
 import {
   pickBotIdentity,
@@ -552,7 +552,7 @@ function sanitizedRoomPreview(full: any) {
 function formatRoomForRequester(req: any, room: any) {
   const full = formatRoom(room);
   const players = parsePlayers(room.playersJson);
-  const verified = readPlayerId(req);
+  const verified = readPlayerIdPreferHeader(req);
   const asserted =
     paramStr(req.query?.["viewerId"]) || paramStr(req.headers?.["x-viewer-id"]);
   const viewerId = verified || (asserted && !isLoggedInId(asserted) ? asserted : "");
