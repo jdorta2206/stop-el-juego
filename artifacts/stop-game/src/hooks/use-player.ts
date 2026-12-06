@@ -4,8 +4,6 @@ import { trackClientError } from "@/lib/analyticsClient";
 
 const SESSION_TOKEN_KEY = "stop_session_token";
 const GUEST_SESSION_KEY = "stop_guest_session_key_v1";
-const GUEST_SESSION_VERIFIED_AT_KEY = "stop_guest_session_verified_at_v1";
-const GUEST_SESSION_REFRESH_MS = 60_000;
 const CANONICAL_API_ORIGIN = "https://www.stopjuegodepalabras.com";
 const STORAGE_KEY = "stop_player_v2";
 const OAUTH_ID_PREFIXES = ["google_", "fb_", "ig_", "instagram_", "apple_", "tt_", "tiktok_"];
@@ -147,46 +145,11 @@ function readStoredPlayer(): PlayerProfile | null {
 const guestSessionPromises = new Map<string, Promise<string | null>>();
 const guestSessionIds = new Map<string, string>();
 
-function readValidGuestTokenId(): string | null {
-  try {
-    const token = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (!token) return null;
-    const parts = token.split(".");
-    if (parts.length !== 3 || !parts[0].startsWith("guest_")) return null;
-    const expiresAt = Number(parts[1]);
-    if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return null;
-    return parts[0];
-  } catch {
-    return null;
-  }
-}
-
 export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<string | null> {
   if (!profile.id) return Promise.resolve(null);
   if (isLoggedInId(profile.id)) return Promise.resolve(profile.id);
   const existingPromise = guestSessionPromises.get(profile.id);
   if (existingPromise) return existingPromise;
-
-  // Reuse a still-unexpired server-issued guest token. This avoids minting a
-  // new session on every round and also handles a stale React profile after
-  // another tab has already adopted the canonical guest ID.
-  const stored = readStoredPlayer();
-  const validTokenId = readValidGuestTokenId();
-  if (validTokenId && stored?.id === validTokenId) {
-    let verifiedAt = 0;
-    try { verifiedAt = Number(localStorage.getItem(GUEST_SESSION_VERIFIED_AT_KEY)) || 0; } catch {}
-    // Do not trust the visible expiry alone: a SESSION_SECRET rotation makes
-    // an otherwise unexpired token invalid. Re-issue at most once per minute
-    // per shared browser storage; the server verifies the old token or derives
-    // the same identity from the private device key when its signature changed.
-    if (verifiedAt > 0 && Date.now() - verifiedAt < GUEST_SESSION_REFRESH_MS) {
-      guestSessionIds.set(profile.id, validTokenId);
-      guestSessionIds.set(validTokenId, validTokenId);
-      return Promise.resolve(validTokenId);
-    }
-  }
-  const knownGuestId = guestSessionIds.get(profile.id);
-  if (knownGuestId && validTokenId === knownGuestId) return Promise.resolve(knownGuestId);
 
   const request = (async () => {
     try {
@@ -270,9 +233,6 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       if (activeToken !== previousToken) return null;
 
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-      localStorage.setItem(GUEST_SESSION_VERIFIED_AT_KEY, String(Date.now()));
-      guestSessionIds.set(profile.id, data.id);
-      guestSessionIds.set(data.id, data.id);
       if (data.id !== profile.id) {
         migrateGuestLocalProgress(profile.id, data.id);
         writeStoredPlayer({ ...activeProfile, id: data.id });
