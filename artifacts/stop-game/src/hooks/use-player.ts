@@ -165,7 +165,15 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       let previousToken: string | null = null;
       try {
-        previousToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+        const tabToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+        const tabTokenPlayerId = tabToken?.split(".")[0] ?? "";
+        // A guest tab must never send a leftover OAuth token from a prior
+        // login as its explicit per-tab identity.
+        if (tabToken && isLoggedInId(tabTokenPlayerId)) {
+          sessionStorage.removeItem(SESSION_TOKEN_KEY);
+        } else {
+          previousToken = tabToken;
+        }
         if (previousToken) headers["x-stop-token"] = previousToken;
       } catch {}
       const controller = new AbortController();
@@ -221,7 +229,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
               : Number.isFinite(retryDateDelay) ? retryDateDelay : 250 * (attempt + 1);
             // If Retry-After exceeds the remaining deadline, stop instead of
             // retrying early and violating the server's throttle instruction.
-            if (retryDelay >= 7_500) return null;
+            if (retryDelay >= 7_500) return getUnexpiredGuestTokenId(previousToken);
             await new Promise<void>((resolve) => {
               const timer = setTimeout(resolve, retryDelay);
               controller.signal.addEventListener("abort", () => {
