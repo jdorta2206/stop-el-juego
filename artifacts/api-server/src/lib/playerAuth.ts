@@ -107,10 +107,10 @@ export async function requirePlayerIdentity(
  * localStorage by the OAuth bridge page so cross-origin clients without
  * cookies can send it via X-Stop-Token). Returns null if the secret isn't set.
  */
-export function issuePlayerToken(res: Response, playerId: string): string | null {
+export function issuePlayerToken(res: Response, playerId: string, setCookie = true): string | null {
   const token = signPlayerToken(playerId);
   if (!token) return null;
-  res.cookie(COOKIE_NAME, token, {
+  if (setCookie) res.cookie(COOKIE_NAME, token, {
     httpOnly: true,
     // "none" + secure lets the cookie ride cross-origin fetches with
     // credentials:include, which is required for the TWA case: the OAuth
