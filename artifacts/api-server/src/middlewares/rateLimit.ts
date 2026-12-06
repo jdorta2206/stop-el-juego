@@ -74,7 +74,7 @@ function playerKey(req: Request): string {
   // rotate arbitrary IDs and otherwise obtain a fresh bucket on every request.
   // Logged-in callers keep per-account isolation only when the server can verify
   // their signed token; unauthenticated/guest traffic is bounded by source IP.
-  const verifiedPlayerId = readPlayerId(req);
+  const verifiedPlayerId = readPlayerIdPreferHeader(req);
   return verifiedPlayerId
     ? `player:${verifiedPlayerId}`
     : `ip:${ipKeyGenerator(req.ip ?? "")}`;
