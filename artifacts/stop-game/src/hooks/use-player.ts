@@ -46,6 +46,25 @@ function readStoredPlayer(): PlayerProfile | null {
   } catch { return null; }
 }
 
+export async function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<boolean> {
+  if (!profile.id || isLoggedInId(profile.id)) return true;
+  try {
+    const response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: profile.id }),
+    });
+    if (!response.ok) return false;
+    const data = await response.json();
+    if (data?.id !== profile.id || typeof data?.token !== "string" || !data.token) return false;
+    localStorage.setItem(SESSION_TOKEN_KEY, data.token);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function writeStoredPlayer(profile: PlayerProfile | null) {
   try {
     if (profile) {
@@ -194,6 +213,7 @@ export function usePlayer() {
         void restoreStoredPlayer(stored, identityGeneration);
       } else {
         updateAuthRestoreStatus("restored");
+        void ensureGuestSession(stored);
       }
     } else {
       currentPlayerIdRef.current = null;
@@ -222,6 +242,7 @@ export function usePlayer() {
     } catch {}
     if (!clean.name) return;
     writeStoredPlayer(clean); setPlayer(clean); setNeedsAuth(false);
+    if (!isLoggedInId(clean.id)) void ensureGuestSession(clean);
   };
 
   const updateProfile = (updates: Partial<PlayerProfile>) => { const current = player ?? readStoredPlayer(); if (!current) return; savePlayer({ ...current, ...updates }); };
