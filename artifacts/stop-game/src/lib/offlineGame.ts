@@ -307,52 +307,45 @@ export function getScoreOutboxSize(): number {
   return readOutbox().length;
 }
 
-let flushing = false;
+let flushQueue: Promise<void> = Promise.resolve();
 
-export async function flushScoreOutbox(
+export function flushScoreOutbox(
   submit: (payload: OutboxScorePayload) => Promise<unknown>,
   currentPlayerId?: string,
 ): Promise<{ flushed: number; remaining: number }> {
-  if (flushing) return { flushed: 0, remaining: readOutbox().length };
-  flushing = true;
-  try {
-    return await withOutboxLock(async () => {
-      let flushed = 0;
-      while (true) {
-        const cur = readOutbox();
-        if (cur.length === 0) break;
-        const nextIndex = currentPlayerId
-          ? cur.findIndex((entry) => entry.payload?.playerId === currentPlayerId)
-          : 0;
-        if (nextIndex < 0) break;
-        const next = cur[nextIndex];
-        // Entries created by the old offline flow may contain no server voucher.
-        // They are no longer eligible for authoritative ranking; discard them
-        // locally instead of retrying an unprovable score forever.
-        if (!Array.isArray(next.payload?.scoreTokens) || next.payload.scoreTokens.length === 0) {
-          writeOutbox(cur.filter((entry) => entry.id !== next.id));
-          continue;
-        }
-        try {
-          // Keep the entry durable until the server acknowledges the POST.
-          // Removing it before the await could permanently lose the score if
-          // the tab/WebView crashes between localStorage.remove and the request.
-          await submit({ ...next.payload, submissionId: next.payload.submissionId ?? next.id });
-          const after = readOutbox();
-          // Remove exactly the entry that was acknowledged. If another writer
-          // changed the queue, preserve every other entry rather than replacing
-          // the whole array with a stale snapshot.
-          writeOutbox(after.filter((entry) => entry.id !== next.id));
-          flushed++;
-        } catch {
-          // Leave the entry in place for the next online retry. Keeping it
-          // durable also makes process/tab crashes safe during the await.
-          break;
-        }
+  // Serialize all same-tab requests instead of dropping a second player's
+  // flush while the first player's network submission is still in flight.
+  const run = () => withOutboxLock(async () => {
+    let flushed = 0;
+    while (true) {
+      const cur = readOutbox();
+      if (cur.length === 0) break;
+      const nextIndex = currentPlayerId
+        ? cur.findIndex((entry) => entry.payload?.playerId === currentPlayerId)
+        : 0;
+      if (nextIndex < 0) break;
+      const next = cur[nextIndex];
+      // Entries created by the old offline flow may contain no server voucher.
+      // They are no longer eligible for authoritative ranking; discard them
+      // locally instead of retrying an unprovable score forever.
+      if (!Array.isArray(next.payload?.scoreTokens) || next.payload.scoreTokens.length === 0) {
+        writeOutbox(cur.filter((entry) => entry.id !== next.id));
+        continue;
       }
-      return { flushed, remaining: readOutbox().length };
-    });
-  } finally {
-    flushing = false;
-  }
+      try {
+        // Keep the entry durable until the server acknowledges the POST.
+        await submit({ ...next.payload, submissionId: next.payload.submissionId ?? next.id });
+        const after = readOutbox();
+        writeOutbox(after.filter((entry) => entry.id !== next.id));
+        flushed++;
+      } catch {
+        // Leave the entry in place for the next online retry.
+        break;
+      }
+    }
+    return { flushed, remaining: readOutbox().length };
+  });
+  const result = flushQueue.then(run, run);
+  flushQueue = result.then(() => undefined, () => undefined);
+  return result;
 }
