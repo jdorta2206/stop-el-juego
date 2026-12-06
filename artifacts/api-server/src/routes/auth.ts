@@ -15,7 +15,7 @@ async function oauthFetch(input: RequestInfo | URL, init?: RequestInit): Promise
 import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
-import { issuePlayerToken, clearPlayerToken, PLAYER_TOKEN_BRIDGE_KEY, readPlayerId, isLoggedInId, deriveGuestPlayerId } from "../lib/playerAuth";
+import { issuePlayerToken, clearPlayerToken, PLAYER_TOKEN_BRIDGE_KEY, readPlayerId, readPlayerIdPreferHeader, isLoggedInId, deriveGuestPlayerId } from "../lib/playerAuth";
 import { db, playerScoresTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playerRevocation";
@@ -938,7 +938,7 @@ router.get("/tiktok/callback", async (req: Request, res: Response) => {
 // The client cannot choose an ID here. A valid existing guest token may renew
 // only its own identity; otherwise a fresh UUID is generated on the server.
 router.post("/guest-session", guestSessionLimiter, (req: Request, res: Response) => {
-  const existingId = readPlayerId(req);
+  const existingId = readPlayerIdPreferHeader(req);
   if (existingId && isLoggedInId(existingId)) {
     return res.status(403).json({ error: "OAuth session cannot become a guest" });
   }
