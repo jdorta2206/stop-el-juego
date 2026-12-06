@@ -105,16 +105,17 @@ export function readPlayerIdPreferHeader(req: Request): string | null {
 }
 
 /** Middleware: 401s unless caller has a valid signed playerId token. */
-export async function requirePlayerIdentity(
+async function requireIdentityWithReader(
   req: AuthedRequest,
   res: Response,
   next: NextFunction,
+  readIdentity: (request: Request) => string | null,
 ): Promise<void> {
   if (!getSigningSecret()) {
     res.status(503).json({ error: "Server auth not configured" });
     return;
   }
-  const pid = readPlayerId(req);
+  const pid = readIdentity(req);
   if (!pid) {
     res.status(401).json({ error: "Authentication required" });
     return;
@@ -125,6 +126,24 @@ export async function requirePlayerIdentity(
   }
   req.playerId = pid;
   next();
+}
+
+/** Cookie-first identity middleware for browser-wide account sessions. */
+export function requirePlayerIdentity(
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  return requireIdentityWithReader(req, res, next, readPlayerId);
+}
+
+/** Header-first identity middleware for explicitly token-bound guest score requests. */
+export function requirePlayerIdentityPreferHeader(
+  req: AuthedRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  return requireIdentityWithReader(req, res, next, readPlayerIdPreferHeader);
 }
 
 /**
