@@ -268,16 +268,36 @@ function readOutbox(): OutboxEntry[] {
   }
 }
 
-function writeOutbox(entries: OutboxEntry[]) {
+function writeOutbox(entries: OutboxEntry[]): boolean {
   try {
     if (entries.length === 0) localStorage.removeItem(OUTBOX_KEY);
     else localStorage.setItem(OUTBOX_KEY, JSON.stringify(entries));
+    return true;
   } catch {
     // Storage disabled / quota — nothing we can do; we'll just lose retries.
+    return false;
   }
 }
 
-export type OutboxLock = <T>(work: () => Promise<T>) => Promise<T>;
+function writeOutboxWithFence(db: IDBDatabase, owner: string, entries: OutboxEntry[]): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("locks", "readwrite");
+    const request = tx.objectStore("locks").get("outbox");
+    let written = false;
+    request.onsuccess = () => {
+      const current = request.result as { owner?: string; expiresAt?: number } | undefined;
+      // Check ownership and write synchronously inside the same serialized IDB
+      // transaction as lease takeover, fencing out a suspended former owner.
+      if (current?.owner === owner && (current.expiresAt ?? 0) > Date.now()) {
+        written = writeOutbox(entries);
+      }
+    };
+    tx.oncomplete = () => resolve(written);
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("Score queue fence failed"));
+  });
+}
+
+export type OutboxLock = <T>(work: (write: (entries: OutboxEntry[]) => Promise<boolean>) => Promise<T>) => Promise<T>;
 
 async function withIndexedDbOutboxLock<T>(work: () => Promise<T>): Promise<T> {
   if (typeof indexedDB === "undefined") {
@@ -318,7 +338,7 @@ async function withIndexedDbOutboxLock<T>(work: () => Promise<T>): Promise<T> {
     }
     const renew = setInterval(() => { void writeLock().catch(() => {}); }, 30_000);
     try {
-      return await work();
+      return await work((entries) => writeOutboxWithFence(db, owner, entries));
     } finally {
       clearInterval(renew);
       await writeLock(true);
@@ -328,9 +348,9 @@ async function withIndexedDbOutboxLock<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-const withOutboxLock: OutboxLock = async <T>(work: () => Promise<T>): Promise<T> => {
+const withOutboxLock: OutboxLock = async <T>(work: (write: (entries: OutboxEntry[]) => Promise<boolean>) => Promise<T>): Promise<T> => {
   if (typeof navigator !== "undefined" && "locks" in navigator && navigator.locks?.request) {
-    return navigator.locks.request("stop-score-outbox", { mode: "exclusive" }, work);
+    return navigator.locks.request("stop-score-outbox", { mode: "exclusive" }, () => work(async (entries) => writeOutbox(entries)));
   }
   // IndexedDB readwrite transactions provide an atomic cross-tab fallback
   // when Web Locks are unavailable; never perform an unlocked read-modify-write.
@@ -344,10 +364,10 @@ export async function enqueueScoreOutbox(payload: OutboxScorePayload): Promise<O
     payload: { ...payload, submissionId: payload.submissionId ?? id },
     createdAt: Date.now(),
   };
-  return withOutboxLock(async () => {
+  return withOutboxLock(async (write) => {
     const cur = readOutbox();
     cur.push(entry);
-    writeOutbox(cur);
+    if (!(await write(cur))) throw new Error("Could not persist score queue entry");
     return entry;
   });
 }
@@ -364,7 +384,7 @@ export function flushScoreOutbox(
 ): Promise<{ flushed: number; remaining: number }> {
   // Serialize all same-tab requests instead of dropping a second player's
   // flush while the first player's network submission is still in flight.
-  const run = () => withOutboxLock(async () => {
+  const run = () => withOutboxLock(async (write) => {
     let flushed = 0;
     while (true) {
       const cur = readOutbox();
@@ -386,14 +406,14 @@ export function flushScoreOutbox(
           })
         : [];
       if (validScoreTokens.length === 0) {
-        writeOutbox(cur.filter((entry) => entry.id !== next.id));
+        if (!(await write(cur.filter((entry) => entry.id !== next.id)))) break;
         continue;
       }
       try {
         // Keep the entry durable until the server acknowledges the POST.
         await submit({ ...next.payload, scoreTokens: validScoreTokens, submissionId: next.payload.submissionId ?? next.id });
         const after = readOutbox();
-        writeOutbox(after.filter((entry) => entry.id !== next.id));
+        if (!(await write(after.filter((entry) => entry.id !== next.id)))) break;
         flushed++;
       } catch {
         // Leave the entry in place for the next online retry.
