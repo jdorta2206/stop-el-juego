@@ -203,7 +203,14 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
             }
           }
           if (attempt < 2) {
-            await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+            const retryAfter = response?.status === 429 ? response.headers.get("Retry-After") : null;
+            const retrySeconds = retryAfter ? Number(retryAfter) : NaN;
+            const retryDelay = Number.isFinite(retrySeconds) && retrySeconds >= 0
+              ? Math.min(5_000, retrySeconds * 1_000)
+              : 250 * (attempt + 1);
+            // Do not wait past the shared eight-second session deadline.
+            if (retryDelay >= 7_500 && controller.signal.aborted) return null;
+            await new Promise((resolve) => setTimeout(resolve, retryDelay));
           }
         }
         if (!response?.ok) {
