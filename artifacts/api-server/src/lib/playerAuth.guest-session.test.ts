@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 let deriveGuestPlayerId: typeof import("./playerAuth")["deriveGuestPlayerId"];
 let readPlayerId: typeof import("./playerAuth")["readPlayerId"];
 let readPlayerIdPreferHeader: typeof import("./playerAuth")["readPlayerIdPreferHeader"];
+let readPlayerIdForRateLimit: typeof import("./playerAuth")["readPlayerIdForRateLimit"];
 let signPlayerToken: typeof import("./playerAuth")["signPlayerToken"];
 let verifyClaimedIdentity: typeof import("./playerAuth")["verifyClaimedIdentity"];
 
@@ -13,6 +14,7 @@ beforeAll(async () => {
   deriveGuestPlayerId = auth.deriveGuestPlayerId;
   readPlayerId = auth.readPlayerId;
   readPlayerIdPreferHeader = auth.readPlayerIdPreferHeader;
+  readPlayerIdForRateLimit = auth.readPlayerIdForRateLimit;
   signPlayerToken = auth.signPlayerToken;
   verifyClaimedIdentity = auth.verifyClaimedIdentity;
 });
@@ -69,6 +71,25 @@ describe("explicit signed player identity", () => {
     } as any;
     expect(readPlayerId(req)).toBe("google_account");
     expect(readPlayerIdPreferHeader(req)).toBeNull();
+  });
+
+  it("keeps the cookie account rate-limit bucket when an explicit header is invalid", () => {
+    const cookieToken = signPlayerToken("google_account");
+    const req = {
+      cookies: { stop_pt: cookieToken },
+      headers: { "x-stop-token": "invalid.token.value" },
+    } as any;
+    expect(readPlayerIdForRateLimit(req)).toBe("google_account");
+  });
+
+  it("prefers a valid tab token over a different shared OAuth cookie for rate limits", () => {
+    const cookieToken = signPlayerToken("google_account");
+    const guestToken = signPlayerToken("guest_device");
+    const req = {
+      cookies: { stop_pt: cookieToken },
+      headers: { "x-stop-token": guestToken },
+    } as any;
+    expect(readPlayerIdForRateLimit(req)).toBe("guest_device");
   });
 });
 
