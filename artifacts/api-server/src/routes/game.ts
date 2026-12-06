@@ -1557,7 +1557,12 @@ router.post("/validate", guestTrafficLimiter, async (req, res) => {
   // Never trust a client-asserted player id for the AI quota. Use only
   // the cryptographically verified session identity; guests remain unscoped
   // and are protected by the global quota.
+  const explicitPlayerToken = req.header("x-stop-token");
   const playerId = readPlayerIdPreferHeader(req);
+  if (explicitPlayerToken && !playerId) {
+    res.status(401).json({ error: "Invalid player session" });
+    return;
+  }
 
   const results: Record<string, {
     player: { response: string; isValid: boolean; score: number; isDuplicate?: boolean };
