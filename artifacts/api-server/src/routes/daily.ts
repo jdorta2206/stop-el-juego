@@ -150,7 +150,7 @@ router.post("/submit", async (req, res) => {
   // 🔒 Daily ranking is authoritative too: a client-calculated offline score
   // has no server proof and must not be accepted just because it is below the
   // absolute ceiling. Only server-issued round vouchers can authorize the write.
-  const { base: verifiedBase, verified, voucherJtis, mode: certifiedMode } = await sumVerifiedBasePersistent(scoreTokens, 1);
+  const { base: verifiedBase, verified, voucherJtis, mode: certifiedMode } = await sumVerifiedBasePersistent(scoreTokens, 1, playerId);
   const suppliedTokens = Array.isArray(scoreTokens) && scoreTokens.length > 0;
   if (!suppliedTokens) {
     res.status(422).json({ error: "SCORE_VOUCHER_REQUIRED" });
