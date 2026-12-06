@@ -13,7 +13,7 @@ import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedO
 import { getSelectedPackId, getPackCategories, getSafePackId, getPackById } from "@/data/categoryPacks";
 import { useCustomPacks } from "@/lib/useCustomPacks";
 import { useValidateRound, useSubmitScore, type CategoryResult, type ValidateRoundResponse } from "@workspace/api-client-react";
-import { usePlayer } from "@/hooks/use-player";
+import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { motion, AnimatePresence } from "framer-motion";
 import { RewardedAd, BannerAd } from "@/components/AdSystem";
 import { isGameTimerPaused, resumeGameTimer } from "@/lib/timerPauseGuard";
@@ -805,6 +805,9 @@ export default function SoloGame() {
 
     let apiData: ValidateRoundResponse | null = null;
     try {
+      // A guest must hold a server-signed session before round validation so
+      // the returned voucher is cryptographically bound to this guest identity.
+      if (player) await ensureGuestSession(player);
       // ⏱️ Timeout duro de 25s: si la IA del backend se cuelga con
       // respuestas inválidas / palabras inventadas, NO dejamos al usuario
       // atascado en "EL JUICIO". Disparamos el fallback offline / RESULTS.
