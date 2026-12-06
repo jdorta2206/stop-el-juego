@@ -4,7 +4,7 @@ import { Layout, ProfilePhotoAvatar } from "@/components/Layout";
 import { Card } from "@/components/ui";
 import { useGetLeaderboard, useGetPlayerStats } from "@workspace/api-client-react";
 import { Trophy, Users, UserPlus, UserCheck, Swords, Clock, Copy, Check, CalendarClock, Star, Flame, Crown } from "lucide-react";
-import { usePlayer } from "@/hooks/use-player";
+import { usePlayer, ensureGuestSession } from "@/hooks/use-player";
 import { motion } from "framer-motion";
 import { useT } from "@/i18n/useT";
 import { authHeaders, getApiUrl } from "@/lib/utils";
@@ -229,6 +229,18 @@ export default function Ranking() {
     query: { queryFn: ({ signal }) => fetchRankingJson("/api/ranking/scores?limit=100", signal), refetchOnMount: "always", staleTime: 0, retry: false } as any
   });
   const { player } = usePlayer();
+  const [guestSessionReady, setGuestSessionReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (player?.loginMethod === "guest") {
+      void ensureGuestSession(player).then((id) => {
+        if (active) setGuestSessionReady(Boolean(id));
+      });
+    } else {
+      setGuestSessionReady(false);
+    }
+    return () => { active = false; };
+  }, [player?.id, player?.loginMethod]);
   const { t, lang } = useT();
   const [, setLocation] = useLocation();
   const isLoggedInPlayer = !!(player && (player.loginMethod !== "guest" || /^(google_|fb_|ig_|apple_|tt_)/.test(player.id)));
@@ -258,7 +270,7 @@ export default function Ranking() {
     queryFn: async ({ signal }) => {
       return fetchRankingJson("/api/ranking/weekly/me", signal, true);
     },
-    enabled: isLoggedInPlayer,
+    enabled: isLoggedInPlayer || guestSessionReady,
     refetchOnMount: "always",
     staleTime: 0,
     retry: false,
