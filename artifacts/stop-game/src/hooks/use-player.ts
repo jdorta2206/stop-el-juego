@@ -34,7 +34,7 @@ function getOrCreateGuestSessionKey(): string | null {
     crypto.getRandomValues(bytes);
     let binary = "";
     for (const byte of bytes) binary += String.fromCharCode(byte);
-    const key = btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    const key = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     localStorage.setItem(GUEST_SESSION_KEY, key);
     return key;
   } catch {
@@ -81,6 +81,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8_000);
       let response: Response;
+      let data: any;
       try {
         const guestKey = getOrCreateGuestSessionKey();
         if (!guestKey) return null;
@@ -91,11 +92,11 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
           body: JSON.stringify({ guestKey }),
           signal: controller.signal,
         });
+        if (!response.ok) return null;
+        data = await response.json();
       } finally {
         clearTimeout(timeout);
       }
-      if (!response.ok) return null;
-      const data = await response.json();
       if (typeof data?.id !== "string" || !data.id || typeof data?.token !== "string" || !data.token) return null;
 
       // A late guest response must not replace credentials after this tab has
