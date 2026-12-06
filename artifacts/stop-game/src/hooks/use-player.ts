@@ -76,12 +76,40 @@ function readStoredPlayer(): PlayerProfile | null {
 }
 
 const guestSessionPromises = new Map<string, Promise<string | null>>();
+const guestSessionIds = new Map<string, string>();
+
+function readValidGuestTokenId(): string | null {
+  try {
+    const token = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (!token) return null;
+    const parts = token.split(".");
+    if (parts.length !== 3 || !parts[0].startsWith("guest_")) return null;
+    const expiresAt = Number(parts[1]);
+    if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) return null;
+    return parts[0];
+  } catch {
+    return null;
+  }
+}
 
 export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<string | null> {
   if (!profile.id) return Promise.resolve(null);
   if (isLoggedInId(profile.id)) return Promise.resolve(profile.id);
   const existingPromise = guestSessionPromises.get(profile.id);
   if (existingPromise) return existingPromise;
+
+  // Reuse a still-unexpired server-issued guest token. This avoids minting a
+  // new session on every round and also handles a stale React profile after
+  // another tab has already adopted the canonical guest ID.
+  const stored = readStoredPlayer();
+  const validTokenId = readValidGuestTokenId();
+  if (validTokenId && stored?.id === validTokenId) {
+    guestSessionIds.set(profile.id, validTokenId);
+    guestSessionIds.set(validTokenId, validTokenId);
+    return Promise.resolve(validTokenId);
+  }
+  const knownGuestId = guestSessionIds.get(profile.id);
+  if (knownGuestId && validTokenId === knownGuestId) return Promise.resolve(knownGuestId);
 
   const request = (async () => {
     try {
@@ -121,8 +149,18 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       const currentToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
       if (currentToken !== previousToken) return null;
 
+      // Re-read the active profile immediately before committing credentials.
+      // All same-tab JS runs synchronously here, so an OAuth handoff cannot
+      // interleave between this check and the token write.
+      const activeProfile = readStoredPlayer();
+      if (activeProfile?.id !== profile.id) return null;
+      const activeToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
+      if (activeToken !== previousToken) return null;
+
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
-      if (data.id !== profile.id) writeStoredPlayer({ ...current, id: data.id });
+      guestSessionIds.set(profile.id, data.id);
+      guestSessionIds.set(data.id, data.id);
+      if (data.id !== profile.id) writeStoredPlayer({ ...activeProfile, id: data.id });
       return data.id;
     } catch {
       return null;
