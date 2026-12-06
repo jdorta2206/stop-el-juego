@@ -59,13 +59,13 @@ describe("explicit signed player identity", () => {
     expect(readPlayerIdPreferHeader(req)).toBe("guest_device");
   });
 
-  it("falls back to the cookie when the explicit header is invalid", () => {
+  it("rejects an invalid explicit token instead of falling back to another identity", () => {
     const cookieToken = signPlayerToken("google_account");
     const req = {
       cookies: { stop_pt: cookieToken },
       headers: { "x-stop-token": "invalid.token.value" },
     } as any;
     expect(readPlayerId(req)).toBe("google_account");
-    expect(readPlayerIdPreferHeader(req)).toBe("google_account");
+    expect(readPlayerIdPreferHeader(req)).toBeNull();
   });
 });
