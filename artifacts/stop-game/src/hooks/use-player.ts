@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { AVATAR_COLORS, getApiUrl } from "@/lib/utils";
 
 const SESSION_TOKEN_KEY = "stop_session_token";
+const GUEST_SESSION_KEY = "stop_guest_session_key_v1";
 const CANONICAL_API_ORIGIN = "https://www.stopjuegodepalabras.com";
 const STORAGE_KEY = "stop_player_v2";
 const OAUTH_ID_PREFIXES = ["google_", "fb_", "ig_", "instagram_", "apple_", "tt_", "tiktok_"];
@@ -25,6 +26,21 @@ function isLoggedInId(id: string | null | undefined): boolean {
   return !!id && OAUTH_ID_PREFIXES.some((p) => id.startsWith(p));
 }
 
+function getOrCreateGuestSessionKey(): string | null {
+  try {
+    const existing = localStorage.getItem(GUEST_SESSION_KEY);
+    if (existing && /^[A-Za-z0-9_-]{43}$/.test(existing)) return existing;
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    const key = btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+    localStorage.setItem(GUEST_SESSION_KEY, key);
+    return key;
+  } catch {
+    return null;
+  }
+}
 function readStoredPlayer(): PlayerProfile | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -66,11 +82,13 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       const timeout = setTimeout(() => controller.abort(), 8_000);
       let response: Response;
       try {
+        const guestKey = getOrCreateGuestSessionKey();
+        if (!guestKey) return null;
         response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
           method: "POST",
           credentials: "include",
           headers,
-          body: JSON.stringify({ id: profile.id }),
+          body: JSON.stringify({ guestKey }),
           signal: controller.signal,
         });
       } finally {
