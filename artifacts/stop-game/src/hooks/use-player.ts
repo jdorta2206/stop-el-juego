@@ -3,6 +3,7 @@ import { AVATAR_COLORS, getApiUrl } from "@/lib/utils";
 import { trackClientError } from "@/lib/analyticsClient";
 
 const SESSION_TOKEN_KEY = "stop_session_token";
+const TAB_PLAYER_ID_KEY = "stop_tab_player_id";
 const GUEST_SESSION_KEY = "stop_guest_session_key_v1";
 const CANONICAL_API_ORIGIN = "https://www.stopjuegodepalabras.com";
 const STORAGE_KEY = "stop_player_v2";
@@ -264,8 +265,9 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
 
       // A late guest response must not replace credentials after this tab has
       // switched to another profile (for example, a completed OAuth login).
+      const tabPlayerId = sessionStorage.getItem(TAB_PLAYER_ID_KEY);
       const current = readStoredPlayer();
-      if (current?.id !== profile.id) return null;
+      if (tabPlayerId !== profile.id && current?.id !== profile.id) return null;
       // OAuth handoff writes its token before publishing the OAuth profile.
       // Do not let a guest response arriving in that interval replace it.
       const currentToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
@@ -289,7 +291,8 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       }
       if (data.id !== profile.id) {
         migrateGuestLocalProgress(profile.id, data.id);
-        writeStoredPlayer({ ...activeProfile, id: data.id });
+        if (activeProfile?.id === profile.id) writeStoredPlayer({ ...activeProfile, id: data.id });
+        else sessionStorage.setItem(TAB_PLAYER_ID_KEY, data.id);
       }
       return data.id;
     } catch {
@@ -407,7 +410,13 @@ function writeStoredPlayer(profile: PlayerProfile | null) {
     if (profile) {
       const { fbAccessToken: _fbAccessToken, ...persisted } = profile;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
-    } else localStorage.removeItem(STORAGE_KEY);
+      // This marker is tab-scoped: another tab's OAuth handoff must not change
+      // the identity used by an in-progress guest game here.
+      sessionStorage.setItem(TAB_PLAYER_ID_KEY, profile.id);
+    } else {
+      localStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem(TAB_PLAYER_ID_KEY);
+    }
   } catch {}
   try { window.dispatchEvent(new CustomEvent(PLAYER_EVENT)); } catch {}
 }
