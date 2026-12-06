@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, dailyResultsTable, playerScoresTable } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
-import { verifyClaimedIdentity, requirePlayerIdentity, type AuthedRequest } from "../lib/playerAuth";
+import { verifyClaimedIdentity, requirePlayerIdentity, isLoggedInId, type AuthedRequest } from "../lib/playerAuth";
 import { sumVerifiedBasePersistent, consumeScoreVoucherJtis, ceilingFromBase } from "../lib/scoreToken";
 import { recordAuthoritativeSeasonEvents } from "./season";
 
@@ -78,6 +78,11 @@ router.get("/status", requirePlayerIdentity, async (req: AuthedRequest, res) => 
   }
   if (!req.playerId || req.playerId !== playerId || !await verifyClaimedIdentity(req, playerId)) {
     res.status(403).json({ error: "Identity verification failed" });
+    return;
+  }
+  // Daily challenge results for guests intentionally remain local-only.
+  if (!isLoggedInId(playerId)) {
+    res.status(403).json({ error: "Daily results require a registered account" });
     return;
   }
   const requestedLanguage = typeof req.query.language === "string" ? req.query.language.trim().toLowerCase() : "es";
