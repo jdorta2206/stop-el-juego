@@ -2,7 +2,7 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import type { Request } from "express";
 import { db, indexesReady } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { readPlayerId } from "../lib/playerAuth";
+import { readPlayerId, isLoggedInId } from "../lib/playerAuth";
 
 interface RateLimitStore {
   increment: (key: string) => Promise<{ totalHits: number; resetTime: Date }>;
@@ -111,6 +111,14 @@ export const guestSessionLimiter = limiter("guest-session", 10 * 60_000, 10, (re
 // Mass-push actions need a much tighter limit than ordinary panel login attempts.
 export const adminBroadcastLimiter = limiter("admin-broadcast", 10 * 60_000, 1, (req) => ipKeyGenerator(req.ip ?? ""));
 export const scoreLimiter = limiter("score", 5 * 60_000, 30, playerKey);
+// Guest IDs are easy to mint; retain a shared source-IP ceiling for guest traffic.
+// OAuth accounts keep their existing per-account limits without a shared-IP penalty.
+export const guestTrafficLimiter = limiter("guest-traffic", 60_000, 240, (req) => ipKeyGenerator(req.ip ?? ""), {
+  skip: (req) => {
+    const playerId = readPlayerId(req);
+    return Boolean(playerId && isLoggedInId(playerId));
+  },
+});
 export const inviteLimiter = limiter("invite", 5 * 60_000, 20, (req) => ipKeyGenerator(req.ip ?? ""));
 export const contactLimiter = limiter("contact", 10 * 60_000, 5, (req) => ipKeyGenerator(req.ip ?? ""));
 export const roomJoinLimiter = limiter("room-join", 60_000, 60, (req) => ipKeyGenerator(req.ip ?? ""));
