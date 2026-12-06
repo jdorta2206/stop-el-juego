@@ -7,6 +7,7 @@ import { issueScoreToken } from "../lib/scoreToken";
 import { normalizeWord, isSafeInput } from "../lib/wordRules";
 import { readPlayerId } from "../lib/playerAuth";
 import { getDailyChallenge } from "./daily";
+import { guestTrafficLimiter } from "../middlewares/rateLimit";
 
 const router: IRouter = Router();
 
@@ -1503,7 +1504,7 @@ router.get("/peek", (req, res) => {
   res.json({ word });
 });
 
-router.post("/validate", async (req, res) => {
+router.post("/validate", guestTrafficLimiter, async (req, res) => {
   const body = ValidateRoundBody.safeParse(req.body);
   if (!body.success) {
     res.status(400).json({ error: "Invalid request body" });
