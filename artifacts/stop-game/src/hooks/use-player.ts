@@ -187,7 +187,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       } catch {}
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8_000);
-      let response: Response;
+      let response: Response | null = null;
       let data: any;
       try {
         // The 8-second deadline must also cover waiting for the cross-tab
@@ -222,7 +222,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
             await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
           }
         }
-        if (!response!?.ok) return null;
+        if (!response?.ok) return null;
         data = await response.json();
       } finally {
         clearTimeout(timeout);
