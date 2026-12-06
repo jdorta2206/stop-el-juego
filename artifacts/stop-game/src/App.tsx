@@ -9,7 +9,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { claimStripePack } from "@/lib/worldCupPack";
 import { notifyPlayGamesStartupReady } from "@/lib/twaPlayGamesBridge";
-import { flushScoreOutbox } from "@/lib/offlineGame";
+import { flushScoreOutbox, getScoreOutboxPlayerIds } from "@/lib/offlineGame";
 import { getApiUrl, getSessionToken } from "@/lib/utils";
 import Home from "@/pages/Home";
 import SoloGame from "@/pages/SoloGame";
@@ -239,6 +239,37 @@ function ScoreOutboxHandler() {
           if (!response.ok) throw new Error("score-sync-" + response.status);
           return response.json();
         }, signedPlayerId);
+
+        // A same-tab OAuth handoff can change the active identity while an
+        // earlier guest score is waiting offline. Flush that queue only with
+        // the guest token explicitly preserved for that exact identity.
+        let queuedPlayerIds = getScoreOutboxPlayerIds();
+        for (const queuedPlayerId of queuedPlayerIds) {
+          if (!queuedPlayerId.startsWith("guest_") || queuedPlayerId === signedPlayerId) continue;
+          let guestToken: string | null = null;
+          try {
+            guestToken = sessionStorage.getItem(`stop_guest_session_token_v1:${queuedPlayerId}`);
+          } catch {}
+          const parts = guestToken?.split(".") ?? [];
+          const expiresAt = Number(parts[1]);
+          if (parts.length !== 3 || parts[0] !== queuedPlayerId || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
+            continue;
+          }
+          await flushScoreOutbox(async (payload) => {
+            const response = await fetch(getApiUrl() + "/api/ranking/scores", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "x-stop-token": guestToken! },
+              credentials: "include",
+              body: JSON.stringify(payload),
+            });
+            if (!response.ok) throw new Error("score-sync-" + response.status);
+            return response.json();
+          }, queuedPlayerId);
+          queuedPlayerIds = getScoreOutboxPlayerIds();
+          if (!queuedPlayerIds.includes(queuedPlayerId)) {
+            try { sessionStorage.removeItem(`stop_guest_session_token_v1:${queuedPlayerId}`); } catch {}
+          }
+        }
       } finally {
         flushing = false;
       }
