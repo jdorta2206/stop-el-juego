@@ -411,8 +411,15 @@ function writeStoredPlayer(profile: PlayerProfile | null) {
       const { fbAccessToken: _fbAccessToken, ...persisted } = profile;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(persisted));
       // This marker is tab-scoped: another tab's OAuth handoff must not change
-      // the identity used by an in-progress guest game here.
+      // the identity used by an in-progress guest game here. In this same tab,
+      // however, an OAuth handoff must retire the old guest credential.
       sessionStorage.setItem(TAB_PLAYER_ID_KEY, profile.id);
+      if (isLoggedInId(profile.id)) {
+        const tabToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+        if (tabToken?.split(".")[0]?.startsWith("guest_")) {
+          sessionStorage.removeItem(SESSION_TOKEN_KEY);
+        }
+      }
     } else {
       localStorage.removeItem(STORAGE_KEY);
       sessionStorage.removeItem(TAB_PLAYER_ID_KEY);
