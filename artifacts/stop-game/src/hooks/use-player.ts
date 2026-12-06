@@ -169,7 +169,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
       guestSessionIds.set(profile.id, data.id);
       guestSessionIds.set(data.id, data.id);
-      if (data.id !== profile.id) writeStoredPlayer({ ...activeProfile, id: data.id });
+      if (data.id !== profile.id) {\n        migrateGuestLocalProgress(profile.id, data.id);\n        writeStoredPlayer({ ...activeProfile, id: data.id });\n      }
       return data.id;
     } catch {
       return null;
@@ -181,6 +181,77 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
     if (guestSessionPromises.get(profile.id) === request) guestSessionPromises.delete(profile.id);
   });
   return request;
+}
+
+function migrateGuestLocalProgress(previousId: string, canonicalId: string) {
+  if (!previousId || !canonicalId || previousId === canonicalId) return;
+  const mergeJson = (baseKey: string, merge: (oldValue: any, newValue: any) => any) => {
+    const oldKey = `${baseKey}:${previousId}`;
+    const newKey = `${baseKey}:${canonicalId}`;
+    try {
+      const oldRaw = localStorage.getItem(oldKey);
+      if (!oldRaw) return;
+      const oldValue = JSON.parse(oldRaw);
+      const newRaw = localStorage.getItem(newKey);
+      const newValue = newRaw ? JSON.parse(newRaw) : null;
+      localStorage.setItem(newKey, JSON.stringify(merge(oldValue, newValue)));
+      localStorage.removeItem(oldKey);
+    } catch {}
+  };
+
+  // Keep the most advanced locally-held guest progress when the server assigns
+  // its stable guest identity. Existing canonical data is never overwritten
+  // by a lower value.
+  try {
+    const oldXp = Number(localStorage.getItem(`stop_xp_v2:${previousId}`));
+    const newXp = Number(localStorage.getItem(`stop_xp_v2:${canonicalId}`));
+    if (Number.isFinite(oldXp) && oldXp >= 0) {
+      localStorage.setItem(`stop_xp_v2:${canonicalId}`, String(Math.max(oldXp, Number.isFinite(newXp) && newXp >= 0 ? newXp : 0)));
+      localStorage.removeItem(`stop_xp_v2:${previousId}`);
+    }
+  } catch {}
+
+  mergeJson("stop_streak_v1", (oldValue, newValue) => {
+    const oldData = oldValue && typeof oldValue === "object" ? oldValue : {};
+    const newData = newValue && typeof newValue === "object" ? newValue : {};
+    const latestDate = [oldData.lastPlayedDate, newData.lastPlayedDate].filter((v) => typeof v === "string").sort().at(-1) ?? null;
+    return {
+      current: latestDate === oldData.lastPlayedDate ? Number(oldData.current) || 0 : Number(newData.current) || 0,
+      longest: Math.max(Number(oldData.longest) || 0, Number(newData.longest) || 0),
+      lastPlayedDate: latestDate,
+    };
+  });
+  mergeJson("stop_best_score_v2", (oldValue, newValue) => {
+    const merged = { ...(newValue && typeof newValue === "object" ? newValue : {}) };
+    for (const [mode, score] of Object.entries(oldValue && typeof oldValue === "object" ? oldValue : {})) {
+      if (typeof score === "number" && Number.isFinite(score) && score >= 0) {
+        merged[mode] = Math.max(Number(merged[mode]) || 0, score);
+      }
+    }
+    return merged;
+  });
+  mergeJson("stop_achievement_stats_v1", (oldValue, newValue) => {
+    const oldStats = oldValue && typeof oldValue === "object" ? oldValue : {};
+    const newStats = newValue && typeof newValue === "object" ? newValue : {};
+    const merged: Record<string, unknown> = {};
+    for (const key of new Set([...Object.keys(oldStats), ...Object.keys(newStats)])) {
+      const a = oldStats[key], b = newStats[key];
+      merged[key] = typeof a === "number" || typeof b === "number"
+        ? Math.max(Number(a) || 0, Number(b) || 0)
+        : typeof a === "boolean" || typeof b === "boolean" ? Boolean(a || b) : (b ?? a);
+    }
+    return merged;
+  });
+  mergeJson("stop_achievements_unlocked_v1", (oldValue, newValue) => [
+    ...new Set([
+      ...(Array.isArray(newValue) ? newValue : []),
+      ...(Array.isArray(oldValue) ? oldValue : []),
+    ].filter((value) => typeof value === "string")),
+  ]);
+  mergeJson("stop_collection_v1", (oldValue, newValue) => ({
+    ...(oldValue && typeof oldValue === "object" ? oldValue : {}),
+    ...(newValue && typeof newValue === "object" ? newValue : {}),
+  }));
 }
 
 function writeStoredPlayer(profile: PlayerProfile | null) {
