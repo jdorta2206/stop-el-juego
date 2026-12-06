@@ -62,12 +62,20 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
         previousToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
         if (previousToken) headers["x-stop-token"] = previousToken;
       } catch {}
-      const response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
-        method: "POST",
-        credentials: "include",
-        headers,
-        body: JSON.stringify({ id: profile.id }),
-      });
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8_000);
+      let response: Response;
+      try {
+        response = await fetch(`${getApiUrl()}/api/auth/guest-session`, {
+          method: "POST",
+          credentials: "include",
+          headers,
+          body: JSON.stringify({ id: profile.id }),
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
       if (!response.ok) return null;
       const data = await response.json();
       if (typeof data?.id !== "string" || !data.id || typeof data?.token !== "string" || !data.token) return null;
