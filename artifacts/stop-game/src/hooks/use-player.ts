@@ -269,7 +269,14 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       const activeToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       if (activeToken !== previousToken) return null;
 
-      sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
+      try {
+        sessionStorage.setItem(SESSION_TOKEN_KEY, data.token);
+      } catch (storageError) {
+        // Do not fall back to shared localStorage: that could overwrite an
+        // OAuth token belonging to another tab. Report the failure explicitly.
+        trackClientError(storageError, null, { flow: "guest_session", reason: "session_storage_write_failed" });
+        return null;
+      }
       if (data.id !== profile.id) {
         migrateGuestLocalProgress(profile.id, data.id);
         writeStoredPlayer({ ...activeProfile, id: data.id });
@@ -359,6 +366,30 @@ function migrateGuestLocalProgress(previousId: string, canonicalId: string) {
     ...(oldValue && typeof oldValue === "object" ? oldValue : {}),
     ...(newValue && typeof newValue === "object" ? newValue : {}),
   }));
+
+  // Daily completion is keyed by date, language and player ID. Move those
+  // local guest markers too, or adopting the canonical ID would allow a
+  // second daily attempt on the same device.
+  try {
+    const suffix = `_${previousId}`;
+    const dailyKeys = Object.keys(localStorage).filter((key) =>
+      key.startsWith("stop_daily_") && key.endsWith(suffix)
+    );
+    for (const oldKey of dailyKeys) {
+      const newKey = oldKey.slice(0, -previousId.length) + canonicalId;
+      const oldValue = localStorage.getItem(oldKey);
+      if (oldValue === null) continue;
+      const newValue = localStorage.getItem(newKey);
+      const oldScore = Number(oldValue);
+      const newScore = Number(newValue);
+      const mergedValue = Number.isFinite(oldScore) && Number.isFinite(newScore)
+        ? String(Math.max(oldScore, newScore))
+        : (newValue ?? oldValue);
+      localStorage.setItem(newKey, mergedValue);
+      localStorage.removeItem(oldKey);
+    }
+  } catch {}
+
 }
 
 function writeStoredPlayer(profile: PlayerProfile | null) {
