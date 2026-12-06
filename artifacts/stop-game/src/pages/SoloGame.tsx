@@ -12,7 +12,7 @@ import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders } fr
 import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedOfflineBundle, enqueueScoreOutbox, flushScoreOutbox } from "@/lib/offlineGame";
 import { getSelectedPackId, getPackCategories, getSafePackId, getPackById } from "@/data/categoryPacks";
 import { useCustomPacks } from "@/lib/useCustomPacks";
-import { useValidateRound, useSubmitScore, type CategoryResult, type ValidateRoundResponse } from "@workspace/api-client-react";
+import { validateRound, useSubmitScore, type CategoryResult, type ValidateRoundResponse } from "@workspace/api-client-react";
 import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { motion, AnimatePresence } from "framer-motion";
 import { RewardedAd, BannerAd } from "@/components/AdSystem";
@@ -466,16 +466,6 @@ export default function SoloGame() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customPacksLoading]);
 
-  const validateMutation = useValidateRound({
-    request: {
-      headers: {
-        "X-Stop-Game-Mode": isDailyMode ? "daily" : "solo",
-        "X-Stop-Timezone": (() => {
-          try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
-        })(),
-      },
-    },
-  });
   const submitScoreMutation = useSubmitScore();
   const queryClient = useQueryClient();
   const timerRef = useRef<NodeJS.Timeout>(null);
@@ -823,13 +813,19 @@ export default function SoloGame() {
       // atascado en "EL JUICIO". Disparamos el fallback offline / RESULTS.
       const TIMEOUT_MS = 25000;
       apiData = await Promise.race([
-        validateMutation.mutateAsync({
-          data: {
-            letter,
-            language: getCurrentLang() as import("@workspace/api-client-react").ValidateRoundRequestLanguage,
-            playerName: player?.name,
-            playerResponses: formattedResponses,
-          }
+        validateRound({
+          letter,
+          language: getCurrentLang() as import("@workspace/api-client-react").ValidateRoundRequestLanguage,
+          playerName: player?.name,
+          playerResponses: formattedResponses,
+        }, {
+          headers: {
+            "X-Stop-Game-Mode": isDailyMode ? "daily" : "solo",
+            "X-Stop-Timezone": (() => {
+              try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+            })(),
+            ...authHeaders(),
+          },
         }),
         new Promise<ValidateRoundResponse>((_, reject) =>
           setTimeout(() => reject(new Error("validate-timeout")), TIMEOUT_MS)
