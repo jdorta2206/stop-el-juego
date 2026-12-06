@@ -279,13 +279,62 @@ function writeOutbox(entries: OutboxEntry[]) {
 
 export type OutboxLock = <T>(work: () => Promise<T>) => Promise<T>;
 
+async function withIndexedDbOutboxLock<T>(work: () => Promise<T>): Promise<T> {
+  if (typeof indexedDB === "undefined") {
+    throw new Error("Cross-tab score queue locking is unavailable");
+  }
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open("stop_score_outbox_lock_v1", 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("locks")) request.result.createObjectStore("locks");
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not open score queue lock"));
+    request.onblocked = () => reject(new Error("Score queue lock database is blocked"));
+  });
+  const owner = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const writeLock = (release = false): Promise<boolean> => new Promise((resolve, reject) => {
+    const tx = db.transaction("locks", "readwrite");
+    const store = tx.objectStore("locks");
+    const request = store.get("outbox");
+    let acquired = false;
+    request.onsuccess = () => {
+      const current = request.result as { owner?: string; expiresAt?: number } | undefined;
+      if (release) {
+        if (current?.owner === owner) store.delete("outbox");
+      } else if (!current || (current.expiresAt ?? 0) <= Date.now() || current.owner === owner) {
+        acquired = true;
+        store.put({ owner, expiresAt: Date.now() + 300_000 }, "outbox");
+      }
+    };
+    tx.oncomplete = () => resolve(acquired);
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("Score queue lock transaction failed"));
+  });
+  const deadline = Date.now() + 15_000;
+  try {
+    while (!(await writeLock())) {
+      if (Date.now() >= deadline) throw new Error("Timed out waiting for score queue lock");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const renew = setInterval(() => { void writeLock().catch(() => {}); }, 30_000);
+    try {
+      return await work();
+    } finally {
+      clearInterval(renew);
+      await writeLock(true);
+    }
+  } finally {
+    db.close();
+  }
+}
+
 const withOutboxLock: OutboxLock = async <T>(work: () => Promise<T>): Promise<T> => {
   if (typeof navigator !== "undefined" && "locks" in navigator && navigator.locks?.request) {
     return navigator.locks.request("stop-score-outbox", { mode: "exclusive" }, work);
   }
-  // Single-tab fallback for older browsers. Modern supported clients use the
-  // cross-tab Web Locks API, which is the required path for shared storage.
-  return work();
+  // IndexedDB readwrite transactions provide an atomic cross-tab fallback
+  // when Web Locks are unavailable; never perform an unlocked read-modify-write.
+  return withIndexedDbOutboxLock(work);
 }
 
 export async function enqueueScoreOutbox(payload: OutboxScorePayload): Promise<OutboxEntry> {
