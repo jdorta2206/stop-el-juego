@@ -226,7 +226,9 @@ export async function verifyClaimedIdentity(
   // allowing a `bot_*` id here would let any client impersonate a bot because
   // bot ids intentionally do not have user authentication tokens.
   if (claimedId.startsWith("bot_")) return false;
-  if (!isLoggedInId(claimedId)) return true;
+  // Guest IDs are public in rankings too: they are owned state and must
+  // be backed by the same signed per-tab session as OAuth identities.
+  if (!isLoggedInId(claimedId)) return readPlayerIdPreferHeader(req) === claimedId;
   // A deleted OAuth account must remain unusable even while an old signed token
   // is still inside its normal TTL. Revocations are loaded from the database at
   // startup and updated immediately when an account is deleted.
