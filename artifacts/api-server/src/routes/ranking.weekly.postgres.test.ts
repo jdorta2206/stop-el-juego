@@ -225,6 +225,19 @@ describe("guest weekly ranking against PostgreSQL", () => {
     });
   });
 
+  it("returns the persisted guest aggregate from the private monthly-position endpoint", async () => {
+    const response = await fetch(`${baseUrl}/api/ranking/monthly/me`, {
+      headers: { "x-stop-token": "integration-test-token" },
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      playerId: guestId,
+      totalScore: 40,
+      gamesPlayed: 2,
+      wins: 1,
+    });
+  });
+
   it("returns persisted guest scores in the public monthly PostgreSQL aggregate", async () => {
     const response = await fetch(`${baseUrl}/api/ranking/monthly`);
     expect(response.status).toBe(200);
