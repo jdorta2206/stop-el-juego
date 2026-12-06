@@ -562,7 +562,7 @@ router.post("/scores", scoreLimiter, requirePlayerIdentity, async (req: AuthedRe
     // /ranking/scores is the client solo leaderboard path. Keep its voucher
     // count cap independent of the client-supplied `mode`; otherwise a caller
     // could request `multiplayer` and raise the cap from 3 rounds to 12.
-    : await sumVerifiedBasePersistent(scoreTokens, 3);
+    : await sumVerifiedBasePersistent(scoreTokens, 3, playerId);
   logSlowPhase("voucher_verification");
   // A request that supplies vouchers must prove at least one fresh voucher.
   // Otherwise a replay of an already-consumed token set would fall through
