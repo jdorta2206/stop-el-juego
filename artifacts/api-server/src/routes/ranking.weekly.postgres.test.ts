@@ -147,6 +147,15 @@ describe("guest weekly ranking against PostgreSQL", () => {
       )
     `);
     await pool.query(`CREATE UNIQUE INDEX IF NOT EXISTS score_submission_claims_player_submission_uidx ON score_submission_claims (player_id, submission_id, is_bonus)`);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS score_bonus_claims (
+        token_set_hash text PRIMARY KEY,
+        player_id text NOT NULL,
+        max_score integer NOT NULL,
+        expires_at timestamp NOT NULL,
+        created_at timestamp NOT NULL DEFAULT NOW()
+      )
+    `);
 
     const scoreToken = await import("../lib/scoreToken");
     issueScoreToken = scoreToken.issueScoreToken;
