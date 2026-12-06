@@ -174,7 +174,6 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
           if (legacyToken?.split(".")[0]?.startsWith("guest_")) {
             tabToken = legacyToken;
             sessionStorage.setItem(SESSION_TOKEN_KEY, legacyToken);
-            localStorage.removeItem(SESSION_TOKEN_KEY);
           }
         }
         const tabTokenPlayerId = tabToken?.split(".")[0] ?? "";
