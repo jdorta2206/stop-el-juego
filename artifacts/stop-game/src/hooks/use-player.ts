@@ -165,7 +165,18 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       const headers: Record<string, string> = { "Content-Type": "application/json" };
       let previousToken: string | null = null;
       try {
-        const tabToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+        let tabToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+        // Migrate a legacy guest token from shared localStorage only when the
+        // currently stored profile still matches this guest. This preserves a
+        // verifiable pre-upgrade identity and its server-side history.
+        if (!tabToken && readStoredPlayer()?.id === profile.id) {
+          const legacyToken = localStorage.getItem(SESSION_TOKEN_KEY);
+          if (legacyToken?.split(".")[0]?.startsWith("guest_")) {
+            tabToken = legacyToken;
+            sessionStorage.setItem(SESSION_TOKEN_KEY, legacyToken);
+            localStorage.removeItem(SESSION_TOKEN_KEY);
+          }
+        }
         const tabTokenPlayerId = tabToken?.split(".")[0] ?? "";
         // A guest tab must never send a leftover OAuth token from a prior
         // login as its explicit per-tab identity.
