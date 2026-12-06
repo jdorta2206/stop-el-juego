@@ -22,7 +22,7 @@ describe("guest session identity derivation", () => {
   it("derives the same UUID for the same private device key", () => {
     const key = "A".repeat(43);
     expect(deriveGuestPlayerId(key)).toBe(deriveGuestPlayerId(key));
-    expect(deriveGuestPlayerId(key)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(deriveGuestPlayerId(key)).toMatch(/^guest_[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 
   it("derives different identities for different private keys", () => {
