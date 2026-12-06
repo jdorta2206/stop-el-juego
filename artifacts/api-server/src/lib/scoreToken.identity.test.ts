@@ -49,6 +49,6 @@ describe("score voucher identity binding", () => {
   });
 
   it("does not issue an unbound voucher when no signed player identity exists", () => {
-    expect(issueScoreToken(42, [], "solo", 12)).toBeNull();
+    expect(issueScoreToken(42, [], "solo", 12, "")).toBeNull();
   });
 });
