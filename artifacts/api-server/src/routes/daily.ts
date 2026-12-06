@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, dailyResultsTable, playerScoresTable } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
-import { verifyClaimedIdentity } from "../lib/playerAuth";
+import { verifyClaimedIdentity, requirePlayerIdentity, type AuthedRequest } from "../lib/playerAuth";
 import { sumVerifiedBasePersistent, consumeScoreVoucherJtis, ceilingFromBase } from "../lib/scoreToken";
 import { recordAuthoritativeSeasonEvents } from "./season";
 
@@ -76,7 +76,7 @@ router.get("/status", async (req, res) => {
     res.status(400).json({ error: "Invalid daily status request" });
     return;
   }
-  if (!await verifyClaimedIdentity(req, playerId)) {
+  if (!req.playerId || req.playerId !== playerId || !await verifyClaimedIdentity(req, playerId)) {
     res.status(403).json({ error: "Identity verification failed" });
     return;
   }
@@ -103,7 +103,7 @@ router.get("/status", async (req, res) => {
 });
 
 // POST /api/daily/submit  → save a player's score for today
-router.post("/submit", async (req, res) => {
+router.post("/submit", requirePlayerIdentity, async (req: AuthedRequest, res) => {
   const { playerId, playerName, score, letter, language, scoreTokens } = req.body;
   if (!playerId || !playerName || score == null || !letter) {
     res.status(400).json({ error: "Missing required fields" });
