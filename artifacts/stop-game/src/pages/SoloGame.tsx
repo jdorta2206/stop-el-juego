@@ -112,6 +112,7 @@ function getTodayStr(): string {
 export default function SoloGame() {
   const { player, showAuth } = usePlayer();
   const guestSessionPlayerIdRef = useRef<string | null>(null);
+  const guestSessionProfileIdRef = useRef<string | null>(null);
   const { isPremium, loading: premiumLoading, error: premiumError } = usePremium(player?.id);
   // Fail closed consistently across Solo, Home and Rooms: if Premium cannot be
   // verified, do not show rewarded or interstitial ads until the status is known.
@@ -813,6 +814,7 @@ export default function SoloGame() {
         const signedPlayerId = await ensureGuestSession(player);
         if (!signedPlayerId) throw new Error("guest-session-unavailable");
         guestSessionPlayerIdRef.current = signedPlayerId;
+        guestSessionProfileIdRef.current = player.id;
       }
       // ⏱️ Timeout duro de 25s: si la IA del backend se cuelga con
       // respuestas inválidas / palabras inventadas, NO dejamos al usuario
@@ -1222,7 +1224,7 @@ export default function SoloGame() {
     submitScoreMutation.mutate({
       data: {
         submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
-        playerId: guestSessionPlayerIdRef.current || player.id,
+        playerId: (player.loginMethod === "guest" && guestSessionProfileIdRef.current === player.id ? guestSessionPlayerIdRef.current : null) || player.id,
         playerName: player.name,
         avatarColor: player.avatarColor,
         score: finalScore,
@@ -1277,7 +1279,7 @@ export default function SoloGame() {
           if (hasServerProof) {
             await enqueueScoreOutbox({
               submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
-              playerId: guestSessionPlayerIdRef.current || player.id,
+              playerId: (player.loginMethod === "guest" && guestSessionProfileIdRef.current === player.id ? guestSessionPlayerIdRef.current : null) || player.id,
               playerName: player.name,
               avatarColor: player.avatarColor,
               score: finalScore,
