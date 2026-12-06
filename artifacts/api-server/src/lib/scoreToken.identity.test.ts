@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
-const mockWhere = vi.fn().mockResolvedValue([]);
+const { mockWhere } = vi.hoisted(() => ({ mockWhere: vi.fn().mockResolvedValue([]) }));
 vi.mock("@workspace/db", () => ({
   db: { delete: vi.fn(() => ({ where: mockWhere })) },
   scoreVoucherUsesTable: { expiresAt: "expiresAt" },
@@ -24,15 +24,12 @@ describe("score voucher identity binding", () => {
     const guestId = "8a34c3b4-7e6a-4b9e-9e3b-3a4b7f4e2c11";
     const token = issueScoreToken(42, [], "solo", 12, guestId);
     const tamperTarget = issueScoreToken(42, [], "solo", 12, guestId);
-
     expect(token).not.toBeNull();
     expect(tamperTarget).not.toBeNull();
     const parts = token!.split(".");
     expect(parts).toHaveLength(9);
     expect(Buffer.from(parts[7], "base64url").toString("utf8")).toBe(guestId);
     expect(sumVerifiedBase([token]).verified).toBe(1);
-
-    // Tamper with a fresh JTI so replay protection cannot mask an HMAC failure.
     const tamperedParts = tamperTarget!.split(".");
     tamperedParts[7] = Buffer.from("another-guest-id", "utf8").toString("base64url");
     expect(sumVerifiedBase([tamperedParts.join(".")]).verified).toBe(0);
@@ -42,11 +39,9 @@ describe("score voucher identity binding", () => {
     const guestId = "guest_8a34c3b4-7e6a-4b9e-9e3b-3a4b7f4e2c11";
     const token = issueScoreToken(42, [], "solo", 12, guestId);
     expect(token).not.toBeNull();
-
     const rejected = await sumVerifiedBasePersistent([token], 1, "guest_another-player");
     expect(rejected.verified).toBe(0);
     expect(rejected.voucherJtis).toEqual([]);
-
     const accepted = await sumVerifiedBasePersistent([issueScoreToken(37, [], "solo", 8, guestId)], 1, guestId);
     expect(accepted.verified).toBe(1);
     expect(accepted.base).toBe(37);
