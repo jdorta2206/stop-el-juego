@@ -15,17 +15,19 @@ describe("score voucher identity binding", () => {
   it("embeds the signed guest identity in every voucher", () => {
     const guestId = "8a34c3b4-7e6a-4b9e-9e3b-3a4b7f4e2c11";
     const token = issueScoreToken(42, [], "solo", 12, guestId);
+    const tamperTarget = issueScoreToken(42, [], "solo", 12, guestId);
 
     expect(token).not.toBeNull();
+    expect(tamperTarget).not.toBeNull();
     const parts = token!.split(".");
     expect(parts).toHaveLength(9);
     expect(Buffer.from(parts[7], "base64url").toString("utf8")).toBe(guestId);
     expect(sumVerifiedBase([token]).verified).toBe(1);
 
-    // The identity is part of the HMAC payload: changing it without
-    // recomputing the signature must invalidate the voucher.
-    parts[7] = Buffer.from("another-guest-id", "utf8").toString("base64url");
-    expect(sumVerifiedBase([parts.join(".")]).verified).toBe(0);
+    // Tamper with a fresh JTI so replay protection cannot mask an HMAC failure.
+    const tamperedParts = tamperTarget!.split(".");
+    tamperedParts[7] = Buffer.from("another-guest-id", "utf8").toString("base64url");
+    expect(sumVerifiedBase([tamperedParts.join(".")]).verified).toBe(0);
   });
 
   it("does not issue an unbound voucher when no signed player identity exists", () => {
