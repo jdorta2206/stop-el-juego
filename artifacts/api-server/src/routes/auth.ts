@@ -948,7 +948,10 @@ router.post("/guest-session", (req: Request, res: Response) => {
       ? req.body.id
       : null;
   const guestId = existingId ?? requestedId ?? crypto.randomUUID();
-  const token = issuePlayerToken(res, guestId);
+  // Guest credentials are returned to the client for X-Stop-Token use.
+  // Do not set the shared HttpOnly cookie here: a delayed guest response must
+  // never overwrite a newer OAuth cookie established in the meantime.
+  const token = issuePlayerToken(res, guestId, false);
   if (!token) return res.status(503).json({ error: "Guest sessions unavailable" });
   return res.json({ id: guestId, loginMethod: "guest", token });
 });
