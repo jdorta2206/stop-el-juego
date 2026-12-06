@@ -933,6 +933,21 @@ router.get("/tiktok/callback", async (req: Request, res: Response) => {
   }
 });
 
+// ── Guest session — bind a random client-created guest UUID to a signed token ──
+// The UUID is generated with crypto.randomUUID() by usePlayer. It is an
+// unguessable guest identity, not an OAuth account id. The signed token lets
+// /validate bind score vouchers to that exact guest before /ranking/scores.
+router.post("/guest-session", (req: Request, res: Response) => {
+  const guestId = typeof req.body?.id === "string" ? req.body.id.trim().toLowerCase() : "";
+  const isUuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(guestId);
+  if (!isUuidV4 || isLoggedInId(guestId) || guestId.startsWith("bot_")) {
+    return res.status(400).json({ error: "Invalid guest identity" });
+  }
+  const token = issuePlayerToken(res, guestId);
+  if (!token) return res.status(503).json({ error: "Guest sessions unavailable" });
+  return res.json({ id: guestId, loginMethod: "guest", token });
+});
+
 // ── /me — silent session restore ───────────────────────────────────────────────
 // Lets the client re-hydrate the player profile on cold start using the
 // long-lived signed cookie (or x-stop-token header in TWA/cross-origin
