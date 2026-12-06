@@ -176,6 +176,9 @@ describe("guest weekly ranking against PostgreSQL", () => {
     const app = express();
     app.use(express.json());
     app.use("/api/ranking", rankingRouter);
+    app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+      res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    });
     server = app.listen(0);
     await once(server, "listening");
     const address = server.address();
@@ -241,7 +244,7 @@ describe("guest weekly ranking against PostgreSQL", () => {
       headers: { "content-type": "application/json", "x-stop-token": "integration-test-token" },
       body: JSON.stringify(payload),
     });
-    expect(first.status).toBe(201);
+    expect(first.status, await first.clone().text()).toBe(201);
 
     const persisted = await pool.query(
       "SELECT total_score, games_played FROM player_scores WHERE player_id = $1",
