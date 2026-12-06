@@ -1703,10 +1703,9 @@ router.get("/:roomCode", async (req, res) => {
   // Public rooms are intentionally discoverable/spectatable, but strangers
   // must receive the same sanitized view used by the spectator endpoint so
   // in-round answers are never exposed through this generic route.
-  const verified = readPlayerId(req);
-  const asserted =
-    paramStr(req.query["viewerId"]) || paramStr(req.headers["x-viewer-id"]);
-  const viewerId = verified || (asserted && !isLoggedInId(asserted) ? asserted : "");
+  // Only a verified session can unlock member details; viewerId query
+  // parameters are hints, not credentials.
+  const viewerId = readPlayerIdPreferHeader(req) || "";
   const isMember =
     !!viewerId &&
     (full.hostId === viewerId || players.some((p) => p?.playerId === viewerId));
