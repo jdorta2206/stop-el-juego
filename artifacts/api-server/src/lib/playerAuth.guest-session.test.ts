@@ -7,15 +7,6 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "guest-session-identity-test-secret-32";
   const auth = await import("./playerAuth");
   deriveGuestPlayerId = auth.deriveGuestPlayerId;
-
-  it("keeps the guest identity stable when the auth signing secret rotates", async () => {
-    const key = "C".repeat(43);
-    const firstSecret = process.env.SESSION_SECRET;
-    const firstId = deriveGuestPlayerId(key);
-    process.env.SESSION_SECRET = "rotated-session-secret-for-test-32";
-    expect(deriveGuestPlayerId(key)).toBe(firstId);
-    process.env.SESSION_SECRET = firstSecret;
-  });
 });
 
 describe("guest session identity derivation", () => {
@@ -32,5 +23,17 @@ describe("guest session identity derivation", () => {
   it("rejects malformed or absent device keys", () => {
     expect(deriveGuestPlayerId("")).toBeNull();
     expect(deriveGuestPlayerId("known-public-guest-uuid")).toBeNull();
+  });
+
+  it("keeps the guest identity stable when the auth signing secret rotates", () => {
+    const key = "C".repeat(43);
+    const firstSecret = process.env.SESSION_SECRET;
+    const firstId = deriveGuestPlayerId(key);
+    try {
+      process.env.SESSION_SECRET = "rotated-session-secret-for-test-32";
+      expect(deriveGuestPlayerId(key)).toBe(firstId);
+    } finally {
+      process.env.SESSION_SECRET = firstSecret;
+    }
   });
 });
