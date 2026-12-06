@@ -8,7 +8,7 @@ import confetti from "canvas-confetti";
 import { Layout } from "@/components/Layout";
 import { Button, Card, Input, Progress } from "@/components/ui";
 import { Roulette } from "@/components/Roulette";
-import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders } from "@/lib/utils";
+import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders, getSessionToken } from "@/lib/utils";
 import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedOfflineBundle, enqueueScoreOutbox, flushScoreOutbox } from "@/lib/offlineGame";
 import { getSelectedPackId, getPackCategories, getSafePackId, getPackById } from "@/data/categoryPacks";
 import { useCustomPacks } from "@/lib/useCustomPacks";
@@ -1224,7 +1224,14 @@ export default function SoloGame() {
     submitScoreMutation.mutate({
       data: {
         submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
-        playerId: (player.loginMethod === "guest" && guestSessionProfileIdRef.current === player.id ? guestSessionPlayerIdRef.current : null) || player.id,
+        // The signed token is tab-scoped. Another tab may update the shared
+        // profile to OAuth while this round is still owned by this guest tab.
+        // Match the submitted playerId to the credential this request will send.
+        playerId: (() => {
+          const tokenPlayerId = getSessionToken()?.split(".")[0];
+          if (tokenPlayerId?.startsWith("guest_")) return tokenPlayerId;
+          return (player.loginMethod === "guest" && guestSessionProfileIdRef.current === player.id ? guestSessionPlayerIdRef.current : null) || player.id;
+        })(),
         playerName: player.name,
         avatarColor: player.avatarColor,
         score: finalScore,
