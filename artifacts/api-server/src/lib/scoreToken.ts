@@ -6,7 +6,7 @@ import { lt } from "drizzle-orm";
 const TTL_MS = 30 * 60 * 1000;
 const KIND_ROUND = "r";
 const MAX_TOKEN_BATCH = 64;
-const MAX_TOKEN_LENGTH = 4096;
+const MAX_TOKEN_LENGTH = 16_384;
 
 const MAX_ROUNDS_BY_MODE: Record<string, number> = {
   daily: 1,
@@ -55,9 +55,9 @@ export type ScoreVoucherMode = "solo" | "daily" | "multiplayer";
 
 export function issueScoreToken(
   base: number,
-  collectionWords: Array<{ word: string; category: string }> = [],
-  mode: ScoreVoucherMode = "solo",
-  aiBase = 0,
+  collectionWords: Array<{ word: string; category: string }>,
+  mode: ScoreVoucherMode,
+  aiBase: number,
   playerId: string,
 ): string | null {
   const secret = getSigningSecret();
