@@ -178,9 +178,10 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
           }
         }
         const tabTokenPlayerId = tabToken?.split(".")[0] ?? "";
-        // A guest tab must never send a leftover OAuth token from a prior
-        // login as its explicit per-tab identity.
-        if (tabToken && isLoggedInId(tabTokenPlayerId)) {
+        // Reuse a guest credential only for the exact profile being
+        // established. A leftover token from a previous guest must not cause
+        // this profile's device key/progress to be rebound to that old ID.
+        if (tabToken && (isLoggedInId(tabTokenPlayerId) || tabTokenPlayerId !== profile.id)) {
           sessionStorage.removeItem(SESSION_TOKEN_KEY);
         } else {
           previousToken = tabToken;
