@@ -100,8 +100,12 @@ export function readPlayerId(req: Request): string | null {
 /** Resolve an explicit signed header before the shared cookie for per-tab guest score flows. */
 export function readPlayerIdPreferHeader(req: Request): string | null {
   const rawHeader = req.headers[HEADER_NAME];
-  const headerToken = typeof rawHeader === "string" ? rawHeader : undefined;
-  return verifyPlayerToken(headerToken) ?? readPlayerId(req);
+  if (typeof rawHeader === "string") {
+    // An explicitly supplied but invalid token must fail closed; never silently
+    // fall back to a different browser-wide OAuth cookie for this request.
+    return verifyPlayerToken(rawHeader);
+  }
+  return readPlayerId(req);
 }
 
 /** Middleware: 401s unless caller has a valid signed playerId token. */
@@ -206,7 +210,7 @@ export function isAuthConfigured(): boolean {
  * Identity binding for routes shared by BOTH guests and logged-in users
  * (Stripe billing, leaderboard, custom packs). It blocks IDOR/impersonation of
  * real accounts WITHOUT breaking the guest-first multiplayer model:
- *   - Guests (random-UUID ids): always allowed — they have no token to verify.
+ *   - Guests (guest_-prefixed deterministic IDs): use signed device-bound sessions.
  *   - Logged-in (OAuth-prefixed) ids: REQUIRE a signed token matching the
  *     claimed id, so nobody can act on another account by guessing its public id.
  * Fails OPEN when auth isn't configured so a missing secret can't lock everyone
