@@ -374,16 +374,24 @@ export function flushScoreOutbox(
         : 0;
       if (nextIndex < 0) break;
       const next = cur[nextIndex];
-      // Entries created by the old offline flow may contain no server voucher.
-      // They are no longer eligible for authoritative ranking; discard them
-      // locally instead of retrying an unprovable score forever.
-      if (!Array.isArray(next.payload?.scoreTokens) || next.payload.scoreTokens.length === 0) {
+      // Only current, identity-bound vouchers can authorize an outbox score.
+      // Expired or legacy vouchers cannot ever succeed; discard them so they do
+      // not permanently block later queued submissions for this player.
+      const validScoreTokens = Array.isArray(next.payload?.scoreTokens)
+        ? next.payload.scoreTokens.filter((token) => {
+            if (typeof token !== "string") return false;
+            const parts = token.split(".");
+            const expiresAt = Number(parts[2]);
+            return parts.length === 9 && Number.isSafeInteger(expiresAt) && expiresAt > Date.now();
+          })
+        : [];
+      if (validScoreTokens.length === 0) {
         writeOutbox(cur.filter((entry) => entry.id !== next.id));
         continue;
       }
       try {
         // Keep the entry durable until the server acknowledges the POST.
-        await submit({ ...next.payload, submissionId: next.payload.submissionId ?? next.id });
+        await submit({ ...next.payload, scoreTokens: validScoreTokens, submissionId: next.payload.submissionId ?? next.id });
         const after = readOutbox();
         writeOutbox(after.filter((entry) => entry.id !== next.id));
         flushed++;
