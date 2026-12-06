@@ -6,7 +6,7 @@ import { lt } from "drizzle-orm";
 const TTL_MS = 30 * 60 * 1000;
 const KIND_ROUND = "r";
 const MAX_TOKEN_BATCH = 64;
-const MAX_TOKEN_LENGTH = 2048;
+const MAX_TOKEN_LENGTH = 4096;
 
 const MAX_ROUNDS_BY_MODE: Record<string, number> = {
   daily: 1,
