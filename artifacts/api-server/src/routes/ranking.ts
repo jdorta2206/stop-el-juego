@@ -474,9 +474,8 @@ router.post("/scores", scoreLimiter, requirePlayerIdentity, async (req: AuthedRe
 
   const { playerId, playerName, avatarColor, score: rawScore, letter, mode, won, bonus, scoreTokens, submissionId } = body.data;
 
-  // Score writes are account-owned state. This endpoint is only used by the
-  // logged-in Solo client, so ownership comes from the signed session rather
-  // than a caller-controlled guest/player id.
+  // Score writes are player-owned state. Both OAuth accounts and guests use
+  // a signed server session; ownership never comes from a caller-asserted id.
   if (req.playerId !== playerId) {
     res.status(403).json({ error: "Identity verification failed" });
     return;
@@ -563,7 +562,7 @@ router.post("/scores", scoreLimiter, requirePlayerIdentity, async (req: AuthedRe
     // /ranking/scores is the client solo leaderboard path. Keep its voucher
     // count cap independent of the client-supplied `mode`; otherwise a caller
     // could request `multiplayer` and raise the cap from 3 rounds to 12.
-    : await sumVerifiedBasePersistent(scoreTokens, 3, playerId);
+    : await sumVerifiedBasePersistent(scoreTokens, 3);
   logSlowPhase("voucher_verification");
   // A request that supplies vouchers must prove at least one fresh voucher.
   // Otherwise a replay of an already-consumed token set would fall through
