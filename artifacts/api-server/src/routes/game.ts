@@ -5,7 +5,7 @@ import { ValidateRoundBody, ValidateRoundResponse } from "@workspace/api-zod";
 import { validateWordWithAi } from "../lib/aiWordValidator";
 import { issueScoreToken } from "../lib/scoreToken";
 import { normalizeWord, isSafeInput } from "../lib/wordRules";
-import { readPlayerId } from "../lib/playerAuth";
+import { readPlayerIdPreferHeader } from "../lib/playerAuth";
 import { getDailyChallenge } from "./daily";
 import { guestTrafficLimiter } from "../middlewares/rateLimit";
 
@@ -1557,7 +1557,7 @@ router.post("/validate", guestTrafficLimiter, async (req, res) => {
   // Never trust a client-asserted player id for the AI quota. Use only
   // the cryptographically verified session identity; guests remain unscoped
   // and are protected by the global quota.
-  const playerId = readPlayerId(req);
+  const playerId = readPlayerIdPreferHeader(req);
 
   const results: Record<string, {
     player: { response: string; isValid: boolean; score: number; isDuplicate?: boolean };
