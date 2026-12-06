@@ -8,7 +8,7 @@ import { getAnalyticsSessionId, recordTrustedAnalyticsEvent } from "./analytics"
 import { resolveCosmetic } from "../lib/inventoryCatalog";
 import { SubmitScoreBody, GetLeaderboardQueryParams } from "@workspace/api-zod";
 import { scoreLimiter, guestTrafficLimiter } from "../middlewares/rateLimit";
-import { requirePlayerIdentity, type AuthedRequest } from "../lib/playerAuth";
+import { requirePlayerIdentity, requirePlayerIdentityPreferHeader, type AuthedRequest } from "../lib/playerAuth";
 import { sumVerifiedBasePersistent, consumeScoreVoucherJtis, ceilingFromBase, absoluteCeiling } from "../lib/scoreToken";
 import { applyAuthoritativeSeasonEventsInTransaction } from "./season";
 import { recordHalloweenEvent, isHalloweenPreviewAuthorized } from "./halloween";
@@ -250,7 +250,7 @@ router.get("/weekly", async (req, res) => {
 // ============================================================
 // POSICIÓN PERSONAL SEMANAL (PRIVADA)
 // ============================================================
-router.get("/weekly/me", requirePlayerIdentity, async (req: AuthedRequest, res) => {
+router.get("/weekly/me", requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const playerId = req.playerId!;
   const rows = await db.execute(sql`
     WITH period_scores AS (
@@ -458,7 +458,7 @@ router.get("/profile/:playerId", async (req, res) => {
 // ============================================================
 // POST /scores
 // ============================================================
-router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentity, async (req: AuthedRequest, res) => {
+router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const perfStartedAt = Date.now();
   let perfPhaseStartedAt = perfStartedAt;
   const logSlowPhase = (phase: string) => {
