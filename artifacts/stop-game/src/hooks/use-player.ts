@@ -214,7 +214,7 @@ function migrateGuestLocalProgress(previousId: string, canonicalId: string) {
   mergeJson("stop_streak_v1", (oldValue, newValue) => {
     const oldData = oldValue && typeof oldValue === "object" ? oldValue : {};
     const newData = newValue && typeof newValue === "object" ? newValue : {};
-    const latestDate = [oldData.lastPlayedDate, newData.lastPlayedDate].filter((v) => typeof v === "string").sort().at(-1) ?? null;
+    const dates = [oldData.lastPlayedDate, newData.lastPlayedDate].filter((v) => typeof v === "string").sort();\n    const latestDate = dates.length ? dates[dates.length - 1] : null;
     return {
       current: latestDate === oldData.lastPlayedDate ? Number(oldData.current) || 0 : Number(newData.current) || 0,
       longest: Math.max(Number(oldData.longest) || 0, Number(newData.longest) || 0),
