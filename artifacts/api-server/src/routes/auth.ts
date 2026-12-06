@@ -20,6 +20,7 @@ import { db, playerScoresTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playerRevocation";
 import { withPlayerBillingLock } from "../stripeStorage";
+import { guestSessionLimiter } from "../middlewares/rateLimit";
 
 const router = Router();
 
@@ -936,7 +937,7 @@ router.get("/tiktok/callback", async (req: Request, res: Response) => {
 // ── Guest session — mint an unguessable server-owned guest identity ────────────
 // The client cannot choose an ID here. A valid existing guest token may renew
 // only its own identity; otherwise a fresh UUID is generated on the server.
-router.post("/guest-session", (req: Request, res: Response) => {
+router.post("/guest-session", guestSessionLimiter, (req: Request, res: Response) => {
   const existingId = readPlayerId(req);
   if (existingId && isLoggedInId(existingId)) {
     return res.status(403).json({ error: "OAuth session cannot become a guest" });
