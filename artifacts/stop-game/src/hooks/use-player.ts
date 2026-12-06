@@ -46,10 +46,11 @@ function readStoredPlayer(): PlayerProfile | null {
   } catch { return null; }
 }
 
-let guestSessionPromise: Promise<boolean> | null = null;
+let guestSessionPromise: Promise<string | null> | null = null;
 
-export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<boolean> {
-  if (!profile.id || isLoggedInId(profile.id)) return Promise.resolve(true);
+export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<string | null> {
+  if (!profile.id) return Promise.resolve(null);
+  if (isLoggedInId(profile.id)) return Promise.resolve(profile.id);
   if (guestSessionPromise) return guestSessionPromise;
   guestSessionPromise = (async () => {
     try {
@@ -63,17 +64,17 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
         credentials: "include",
         headers,
       });
-      if (!response.ok) return false;
+      if (!response.ok) return null;
       const data = await response.json();
-      if (typeof data?.id !== "string" || !data.id || typeof data?.token !== "string" || !data.token) return false;
+      if (typeof data?.id !== "string" || !data.id || typeof data?.token !== "string" || !data.token) return null;
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
       if (data.id !== profile.id) {
         const current = readStoredPlayer();
         if (current?.id === profile.id) writeStoredPlayer({ ...current, id: data.id });
       }
-      return true;
+      return data.id;
     } catch {
-      return false;
+      return null;
     } finally {
       guestSessionPromise = null;
     }
