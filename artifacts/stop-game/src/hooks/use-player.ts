@@ -3,6 +3,8 @@ import { AVATAR_COLORS, getApiUrl } from "@/lib/utils";
 
 const SESSION_TOKEN_KEY = "stop_session_token";
 const GUEST_SESSION_KEY = "stop_guest_session_key_v1";
+const GUEST_SESSION_VERIFIED_AT_KEY = "stop_guest_session_verified_at_v1";
+const GUEST_SESSION_REFRESH_MS = 60_000;
 const CANONICAL_API_ORIGIN = "https://www.stopjuegodepalabras.com";
 const STORAGE_KEY = "stop_player_v2";
 const OAUTH_ID_PREFIXES = ["google_", "fb_", "ig_", "instagram_", "apple_", "tt_", "tiktok_"];
@@ -170,9 +172,17 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
   const stored = readStoredPlayer();
   const validTokenId = readValidGuestTokenId();
   if (validTokenId && stored?.id === validTokenId) {
-    guestSessionIds.set(profile.id, validTokenId);
-    guestSessionIds.set(validTokenId, validTokenId);
-    return Promise.resolve(validTokenId);
+    let verifiedAt = 0;
+    try { verifiedAt = Number(localStorage.getItem(GUEST_SESSION_VERIFIED_AT_KEY)) || 0; } catch {}
+    // Do not trust the visible expiry alone: a SESSION_SECRET rotation makes
+    // an otherwise unexpired token invalid. Re-issue at most once per minute
+    // per shared browser storage; the server verifies the old token or derives
+    // the same identity from the private device key when its signature changed.
+    if (verifiedAt > 0 && Date.now() - verifiedAt < GUEST_SESSION_REFRESH_MS) {
+      guestSessionIds.set(profile.id, validTokenId);
+      guestSessionIds.set(validTokenId, validTokenId);
+      return Promise.resolve(validTokenId);
+    }
   }
   const knownGuestId = guestSessionIds.get(profile.id);
   if (knownGuestId && validTokenId === knownGuestId) return Promise.resolve(knownGuestId);
@@ -247,6 +257,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       if (activeToken !== previousToken) return null;
 
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
+      localStorage.setItem(GUEST_SESSION_VERIFIED_AT_KEY, String(Date.now()));
       guestSessionIds.set(profile.id, data.id);
       guestSessionIds.set(data.id, data.id);
       if (data.id !== profile.id) {
