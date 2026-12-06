@@ -75,11 +75,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       // A late guest response must not replace credentials after this tab has
       // switched to another profile (for example, a completed OAuth login).
       const current = readStoredPlayer();
-      const currentToken = (() => {
-        try { return localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY); }
-        catch { return null; }
-      })();
-      if (current?.id !== profile.id || currentToken !== previousToken) return null;
+      if (current?.id !== profile.id) return null;
 
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
       if (data.id !== profile.id) writeStoredPlayer({ ...current, id: data.id });
