@@ -295,6 +295,11 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
         if (activeProfile?.id === profile.id) writeStoredPlayer({ ...activeProfile, id: data.id });
         else sessionStorage.setItem(TAB_PLAYER_ID_KEY, data.id);
       }
+      // Notify pages with pending guest-owned work (for example the ranking
+      // outbox) that a fresh, tab-scoped credential is now ready.
+      try {
+        window.dispatchEvent(new CustomEvent("stop:guest-session-ready", { detail: { playerId: data.id } }));
+      } catch {}
       return data.id;
     } catch {
       return null;
