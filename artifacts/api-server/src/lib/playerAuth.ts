@@ -108,6 +108,17 @@ export function readPlayerIdPreferHeader(req: Request): string | null {
   return readPlayerId(req);
 }
 
+/** Rate-limit identity: honor a valid explicit tab token, but fall back to the
+ * cookie identity when the supplied header is invalid. The limiter must match
+ * the route's account bucket even when authentication will later reject the
+ * malformed header.
+ */
+export function readPlayerIdForRateLimit(req: Request): string | null {
+  const rawHeader = req.headers[HEADER_NAME];
+  const headerId = typeof rawHeader === "string" ? verifyPlayerToken(rawHeader) : null;
+  return headerId ?? readPlayerId(req);
+}
+
 /** Middleware: 401s unless caller has a valid signed playerId token. */
 async function requireIdentityWithReader(
   req: AuthedRequest,
