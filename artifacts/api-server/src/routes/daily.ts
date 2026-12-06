@@ -109,8 +109,8 @@ router.post("/submit", requirePlayerIdentity, async (req: AuthedRequest, res) =>
     res.status(400).json({ error: "Missing required fields" });
     return;
   }
-  // 🔒 Only the authenticated owner may submit a daily score for a logged-in id.
-  if (!await verifyClaimedIdentity(req, playerId)) {
+  // 🔒 Daily writes must match the verified session for every identity, including guests.
+  if (!req.playerId || req.playerId !== playerId || !await verifyClaimedIdentity(req, playerId)) {
     res.status(403).json({ error: "Identity verification failed" });
     return;
   }
