@@ -2,7 +2,7 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import type { Request } from "express";
 import { db, indexesReady } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { readPlayerIdPreferHeader, isLoggedInId } from "../lib/playerAuth";
+import { readPlayerId, readPlayerIdForRateLimit, readPlayerIdPreferHeader, isLoggedInId } from "../lib/playerAuth";
 
 interface RateLimitStore {
   increment: (key: string) => Promise<{ totalHits: number; resetTime: Date }>;
@@ -74,7 +74,17 @@ function playerKey(req: Request): string {
   // rotate arbitrary IDs and otherwise obtain a fresh bucket on every request.
   // Logged-in callers keep per-account isolation only when the server can verify
   // their signed token; unauthenticated/guest traffic is bounded by source IP.
-  const verifiedPlayerId = readPlayerIdPreferHeader(req);
+  const verifiedPlayerId = readPlayerId(req);
+  return verifiedPlayerId
+    ? `player:${verifiedPlayerId}`
+    : `ip:${ipKeyGenerator(req.ip ?? "")}`;
+}
+
+function scorePlayerKey(req: Request): string {
+  // Ranking accepts an explicit per-tab token. Prefer it when valid; if a
+  // malformed header accompanies a valid OAuth cookie, retain the account
+  // bucket rather than letting the caller fall back to a fresh IP bucket.
+  const verifiedPlayerId = readPlayerIdForRateLimit(req);
   return verifiedPlayerId
     ? `player:${verifiedPlayerId}`
     : `ip:${ipKeyGenerator(req.ip ?? "")}`;
@@ -112,7 +122,7 @@ export const authLimiter = limiter("auth", 5 * 60_000, 20, (req) => ipKeyGenerat
 export const guestSessionLimiter = limiter("guest-session", 10 * 60_000, 30, (req) => ipKeyGenerator(req.ip ?? ""));
 // Mass-push actions need a much tighter limit than ordinary panel login attempts.
 export const adminBroadcastLimiter = limiter("admin-broadcast", 10 * 60_000, 1, (req) => ipKeyGenerator(req.ip ?? ""));
-export const scoreLimiter = limiter("score", 5 * 60_000, 30, playerKey);
+export const scoreLimiter = limiter("score", 5 * 60_000, 30, scorePlayerKey);
 // Guest IDs are easy to mint; retain a shared source-IP ceiling for guest traffic.
 // OAuth accounts keep their existing per-account limits without a shared-IP penalty.
 export const guestTrafficLimiter = limiter("guest-traffic", 60_000, 240, (req) => ipKeyGenerator(req.ip ?? ""), {
