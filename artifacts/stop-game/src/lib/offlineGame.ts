@@ -376,6 +376,14 @@ export function getScoreOutboxSize(): number {
   return readOutbox().length;
 }
 
+export function getScoreOutboxPlayerIds(): string[] {
+  return Array.from(new Set(
+    readOutbox()
+      .map((entry) => entry.payload?.playerId)
+      .filter((playerId): playerId is string => typeof playerId === "string" && playerId.length > 0),
+  ));
+}
+
 let flushQueue: Promise<void> = Promise.resolve();
 
 export function flushScoreOutbox(
