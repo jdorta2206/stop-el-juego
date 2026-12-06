@@ -70,7 +70,7 @@ router.get("/", (req, res) => {
 });
 
 // GET /api/daily/status?playerId=...&language=es → authoritative completion state
-router.get("/status", async (req, res) => {
+router.get("/status", requirePlayerIdentity, async (req: AuthedRequest, res) => {
   const playerId = typeof req.query.playerId === "string" ? req.query.playerId.trim() : "";
   if (!playerId) {
     res.status(400).json({ error: "Invalid daily status request" });
