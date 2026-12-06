@@ -218,7 +218,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
               signal: controller.signal,
             });
             if (response.ok) break;
-            if (response.status < 500 && response.status !== 429) {
+            if (response.status < 500 && response.status !== 429 && response.status !== 404) {
               trackClientError(new Error("Guest session rejected (HTTP " + response.status + ")"), null, { flow: "guest_session", reason: "http_" + response.status });
               return null;
             }
@@ -275,7 +275,7 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       // All same-tab JS runs synchronously here, so an OAuth handoff cannot
       // interleave between this check and the token write.
       const activeProfile = readStoredPlayer();
-      if (activeProfile?.id !== profile.id) return null;
+      if (activeProfile?.id !== profile.id && !activeProfile?.id?.startsWith("guest_")) return null;
       const activeToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       if (activeToken !== previousToken) return null;
 
