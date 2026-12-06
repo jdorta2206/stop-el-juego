@@ -91,7 +91,11 @@ export function readPlayerId(req: Request): string | null {
   const cookieToken = req.cookies?.[COOKIE_NAME] as string | undefined;
   const rawHeader = req.headers[HEADER_NAME];
   const headerToken = typeof rawHeader === "string" ? rawHeader : undefined;
-  return verifyPlayerToken(cookieToken) ?? verifyPlayerToken(headerToken);
+  // An explicit signed header is the caller-selected identity for API
+  // clients and multi-tab guest sessions. Prefer it over a shared HttpOnly
+  // cookie so an OAuth cookie in another tab cannot silently rebind a guest
+  // request. Fall back to the cookie only when the header is absent/invalid.
+  return verifyPlayerToken(headerToken) ?? verifyPlayerToken(cookieToken);
 }
 
 /** Middleware: 401s unless caller has a valid signed playerId token. */
