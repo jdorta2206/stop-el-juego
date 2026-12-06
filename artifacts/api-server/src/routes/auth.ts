@@ -941,7 +941,13 @@ router.post("/guest-session", (req: Request, res: Response) => {
   if (existingId && isLoggedInId(existingId)) {
     return res.status(403).json({ error: "OAuth session cannot become a guest" });
   }
-  const guestId = existingId ?? crypto.randomUUID();
+  // Tabs sharing the same guest profile must converge on one server-signed
+  // identity even when their first session requests race.
+  const requestedId = typeof req.body?.id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(req.body.id)
+      ? req.body.id
+      : null;
+  const guestId = existingId ?? requestedId ?? crypto.randomUUID();
   const token = issuePlayerToken(res, guestId);
   if (!token) return res.status(503).json({ error: "Guest sessions unavailable" });
   return res.json({ id: guestId, loginMethod: "guest", token });
