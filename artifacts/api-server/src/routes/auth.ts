@@ -940,9 +940,8 @@ router.get("/tiktok/callback", async (req: Request, res: Response) => {
 router.post("/guest-session", guestSessionLimiter, (req: Request, res: Response) => {
   const explicitToken = req.header("x-stop-token");
   const existingId = explicitToken ? readPlayerIdPreferHeader(req) : null;
-  if (explicitToken && !existingId) {
-    return res.status(401).json({ error: "Invalid player session" });
-  }
+  // An expired/rotated guest token is recoverable from the device key.
+  // An explicitly valid OAuth token is never converted into a guest session.
   if (existingId && isLoggedInId(existingId)) {
     return res.status(403).json({ error: "OAuth session cannot become a guest" });
   }
