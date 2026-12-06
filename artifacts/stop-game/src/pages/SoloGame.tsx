@@ -12,7 +12,7 @@ import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders } fr
 import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedOfflineBundle, enqueueScoreOutbox, flushScoreOutbox } from "@/lib/offlineGame";
 import { getSelectedPackId, getPackCategories, getSafePackId, getPackById } from "@/data/categoryPacks";
 import { useCustomPacks } from "@/lib/useCustomPacks";
-import { validateRound, useSubmitScore, type CategoryResult, type ValidateRoundResponse } from "@workspace/api-client-react";
+import { validateRound, submitScore, useSubmitScore, type CategoryResult, type ValidateRoundResponse } from "@workspace/api-client-react";
 import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { motion, AnimatePresence } from "framer-motion";
 import { RewardedAd, BannerAd } from "@/components/AdSystem";
@@ -466,7 +466,13 @@ export default function SoloGame() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customPacksLoading]);
 
-  const submitScoreMutation = useSubmitScore();
+  const submitScoreMutation = useSubmitScore({
+    mutation: {
+      // Read the token at submission time: guest sessions are established
+      // when the round is validated, after this hook has already rendered.
+      mutationFn: ({ data }) => submitScore(data, { headers: authHeaders() }),
+    },
+  });
   const queryClient = useQueryClient();
   const timerRef = useRef<NodeJS.Timeout>(null);
   const stopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
