@@ -26,23 +26,88 @@ function isLoggedInId(id: string | null | undefined): boolean {
   return !!id && OAUTH_ID_PREFIXES.some((p) => id.startsWith(p));
 }
 
+function createGuestSessionKey(): string {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, "-").replace(/\\//g, "_").replace(/=+$/g, "");
+}
+
+async function getOrCreateGuestSessionKeyFromIndexedDb(): Promise<string | null> {
+  if (typeof indexedDB === "undefined") return null;
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (value: string | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(value);
+    };
+    let openRequest: IDBOpenDBRequest;
+    try {
+      openRequest = indexedDB.open("stop_guest_identity_v1", 1);
+    } catch {
+      finish(null);
+      return;
+    }
+    openRequest.onupgradeneeded = () => {
+      const db = openRequest.result;
+      if (!db.objectStoreNames.contains("sessions")) db.createObjectStore("sessions");
+    };
+    openRequest.onerror = () => finish(null);
+    openRequest.onsuccess = () => {
+      const db = openRequest.result;
+      let key: string | null = null;
+      let tx: IDBTransaction;
+      try {
+        tx = db.transaction("sessions", "readwrite");
+        const store = tx.objectStore("sessions");
+        const getRequest = store.get(GUEST_SESSION_KEY);
+        getRequest.onsuccess = () => {
+          const stored = getRequest.result;
+          if (typeof stored === "string" && /^[A-Za-z0-9_-]{43}$/.test(stored)) {
+            key = stored;
+            return;
+          }
+          // Import a pre-existing localStorage key before generating a new one.
+          // IndexedDB readwrite transactions serialize across tabs, so only one
+          // tab can win first-time creation.
+          let existing: string | null = null;
+          try { existing = localStorage.getItem(GUEST_SESSION_KEY); } catch {}
+          key = existing && /^[A-Za-z0-9_-]{43}$/.test(existing) ? existing : createGuestSessionKey();
+          store.put(key, GUEST_SESSION_KEY);
+        };
+        tx.oncomplete = () => {
+          try { if (key) localStorage.setItem(GUEST_SESSION_KEY, key); } catch {}
+          db.close();
+          finish(key);
+        };
+        tx.onerror = tx.onabort = () => {
+          db.close();
+          finish(null);
+        };
+      } catch {
+        db.close();
+        finish(null);
+      }
+    };
+  });
+}
+
 async function getOrCreateGuestSessionKey(): Promise<string | null> {
   const getOrCreate = (): string | null => {
     try {
       const existing = localStorage.getItem(GUEST_SESSION_KEY);
       if (existing && /^[A-Za-z0-9_-]{43}$/.test(existing)) return existing;
-      const bytes = new Uint8Array(32);
-      crypto.getRandomValues(bytes);
-      let binary = "";
-      for (const byte of bytes) binary += String.fromCharCode(byte);
-      const key = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+      const key = createGuestSessionKey();
       localStorage.setItem(GUEST_SESSION_KEY, key);
       return key;
     } catch {
       return null;
     }
   };
-  // Web Locks coordinates first-time key creation across tabs sharing origin.
+  // Web Locks coordinates browsers that support it. IndexedDB readwrite
+  // transactions provide an atomic cross-tab fallback for older WebViews.
   try {
     const locks = typeof navigator !== "undefined"
       ? (navigator as Navigator & { locks?: { request<T>(name: string, callback: () => T | Promise<T>): Promise<T> } }).locks
@@ -51,7 +116,8 @@ async function getOrCreateGuestSessionKey(): Promise<string | null> {
   } catch {
     return null;
   }
-  return getOrCreate();
+  const indexedDbKey = await getOrCreateGuestSessionKeyFromIndexedDb();
+  return indexedDbKey ?? getOrCreate();
 }
 
 function readStoredPlayer(): PlayerProfile | null {
