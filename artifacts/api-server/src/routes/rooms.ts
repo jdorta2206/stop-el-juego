@@ -552,10 +552,9 @@ function sanitizedRoomPreview(full: any) {
 function formatRoomForRequester(req: any, room: any) {
   const full = formatRoom(room);
   const players = parsePlayers(room.playersJson);
-  const verified = readPlayerIdPreferHeader(req);
-  const asserted =
-    paramStr(req.query?.["viewerId"]) || paramStr(req.headers?.["x-viewer-id"]);
-  const viewerId = verified || (asserted && !isLoggedInId(asserted) ? asserted : "");
+  // Room membership must be derived from the signed per-tab token. A
+  // caller-asserted guest ID is not a credential and must not unlock a room.
+  const viewerId = readPlayerIdPreferHeader(req) || "";
   const isMember =
     !!viewerId &&
     (full.hostId === viewerId || players.some((p: any) => p?.playerId === viewerId));
