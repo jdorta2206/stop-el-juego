@@ -344,31 +344,36 @@ export default function SoloGame() {
   // y cada vez que el navegador anuncie que vuelve la red.
   useEffect(() => {
     let cancelled = false;
-    const tryFlush = () => {
+    const tryFlush = async () => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (!player?.id) return;
-      flushScoreOutbox((payload) => submitScoreMutation.mutateAsync({ data: payload }), player.id)
-        .then((res) => {
-          if (cancelled || res.flushed <= 0) return;
-          queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
-          const n = res.flushed;
-          const msg =
-            lang === "en" ? `${n} pending score${n > 1 ? "s" : ""} synced!` :
-            lang === "pt" ? `${n} pontuação${n > 1 ? "ões" : ""} pendente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!` :
-            lang === "fr" ? `${n} score${n > 1 ? "s" : ""} en attente synchronisé${n > 1 ? "s" : ""} !` :
-            `¡${n} puntuación${n > 1 ? "es" : ""} pendiente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!`;
-          toast({ title: "🛰️ " + msg });
-        })
-        .catch(() => { /* swallowed: flush itself never throws on item failure */ });
+      // Outbox entries for guests are keyed by the server-signed identity,
+      // not necessarily the temporary id initially stored in the profile.
+      const signedPlayerId = await ensureGuestSession(player);
+      if (cancelled || !signedPlayerId) return;
+      const res = await flushScoreOutbox(
+        (payload) => submitScoreMutation.mutateAsync({ data: payload }),
+        signedPlayerId,
+      );
+      if (cancelled || res.flushed <= 0) return;
+      queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
+      const n = res.flushed;
+      const msg =
+        lang === "en" ? `${n} pending score${n > 1 ? "s" : ""} synced!` :
+        lang === "pt" ? `${n} pontuação${n > 1 ? "ões" : ""} pendente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!` :
+        lang === "fr" ? `${n} score${n > 1 ? "s" : ""} en attente synchronisé${n > 1 ? "s" : ""} !` :
+        `¡${n} puntuación${n > 1 ? "es" : ""} pendiente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!`;
+      toast({ title: "🛰️ " + msg });
     };
-    tryFlush();
-    window.addEventListener("online", tryFlush);
+    const handleOnline = () => { void tryFlush().catch(() => {}); };
+    void tryFlush().catch(() => {});
+    window.addEventListener("online", handleOnline);
     return () => {
       cancelled = true;
-      window.removeEventListener("online", tryFlush);
+      window.removeEventListener("online", handleOnline);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [player?.id]);
 
   // Keep refs in sync with state so handleStop never reads stale closure values
   useEffect(() => { responsesRef.current = responses; }, [responses]);
@@ -1270,7 +1275,7 @@ export default function SoloGame() {
           if (hasServerProof) {
             await enqueueScoreOutbox({
               submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
-              playerId: player.id,
+              playerId: guestSessionPlayerIdRef.current || player.id,
               playerName: player.name,
               avatarColor: player.avatarColor,
               score: finalScore,
