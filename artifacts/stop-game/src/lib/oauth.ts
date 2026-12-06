@@ -207,6 +207,12 @@ export async function consumeAuthHandoff(): Promise<void> {
       sessionStorage.setItem("stop_tab_player_id", profile.id);
       const previousTabToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
       if (previousTabToken?.split(".")[0]?.startsWith("guest_")) {
+        // Preserve the completed guest session for already-earned score
+        // vouchers in this tab's offline outbox. The OAuth token remains the
+        // active credential, but queued guest scores can still be submitted
+        // under their original signed identity until its normal expiry.
+        const guestId = previousTabToken.split(".")[0];
+        sessionStorage.setItem(`stop_guest_session_token_v1:${guestId}`, previousTabToken);
         sessionStorage.removeItem(SESSION_TOKEN_KEY);
       }
     } catch {
