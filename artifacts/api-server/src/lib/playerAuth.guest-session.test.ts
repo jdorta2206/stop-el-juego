@@ -1,12 +1,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 let deriveGuestPlayerId: typeof import("./playerAuth")["deriveGuestPlayerId"];
+let readPlayerId: typeof import("./playerAuth")["readPlayerId"];
+let signPlayerToken: typeof import("./playerAuth")["signPlayerToken"];
 
 beforeAll(async () => {
   process.env.DATABASE_URL ||= "postgres://stop_test:stop_test@127.0.0.1:5432/stop_test";
   process.env.SESSION_SECRET = "guest-session-identity-test-secret-32";
   const auth = await import("./playerAuth");
   deriveGuestPlayerId = auth.deriveGuestPlayerId;
+  readPlayerId = auth.readPlayerId;
+  signPlayerToken = auth.signPlayerToken;
 });
 
 describe("guest session identity derivation", () => {
@@ -35,5 +39,29 @@ describe("guest session identity derivation", () => {
     } finally {
       process.env.SESSION_SECRET = firstSecret;
     }
+  });
+});
+
+
+describe("explicit signed player identity", () => {
+  it("prefers a valid X-Stop-Token over a different shared cookie identity", () => {
+    const cookieToken = signPlayerToken("google_account");
+    const headerToken = signPlayerToken("guest_device");
+    expect(cookieToken).toBeTruthy();
+    expect(headerToken).toBeTruthy();
+    const req = {
+      cookies: { stop_pt: cookieToken },
+      headers: { "x-stop-token": headerToken },
+    } as any;
+    expect(readPlayerId(req)).toBe("guest_device");
+  });
+
+  it("falls back to the cookie when the explicit header is invalid", () => {
+    const cookieToken = signPlayerToken("google_account");
+    const req = {
+      cookies: { stop_pt: cookieToken },
+      headers: { "x-stop-token": "invalid.token.value" },
+    } as any;
+    expect(readPlayerId(req)).toBe("google_account");
   });
 });
