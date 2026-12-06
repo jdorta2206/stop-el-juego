@@ -7,13 +7,22 @@ beforeAll(async () => {
   process.env.SESSION_SECRET = "guest-session-identity-test-secret-32";
   const auth = await import("./playerAuth");
   deriveGuestPlayerId = auth.deriveGuestPlayerId;
+
+  it("keeps the guest identity stable when the auth signing secret rotates", async () => {
+    const key = "C".repeat(43);
+    const firstSecret = process.env.SESSION_SECRET;
+    const firstId = deriveGuestPlayerId(key);
+    process.env.SESSION_SECRET = "rotated-session-secret-for-test-32";
+    expect(deriveGuestPlayerId(key)).toBe(firstId);
+    process.env.SESSION_SECRET = firstSecret;
+  });
 });
 
 describe("guest session identity derivation", () => {
   it("derives the same UUID for the same private device key", () => {
     const key = "A".repeat(43);
     expect(deriveGuestPlayerId(key)).toBe(deriveGuestPlayerId(key));
-    expect(deriveGuestPlayerId(key)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(deriveGuestPlayerId(key)).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 
   it("derives different identities for different private keys", () => {
