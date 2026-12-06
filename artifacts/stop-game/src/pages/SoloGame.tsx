@@ -348,12 +348,20 @@ export default function SoloGame() {
     const tryFlush = async () => {
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (!player?.id) return;
-      // Outbox entries for guests are keyed by the server-signed identity,
-      // not necessarily the temporary id initially stored in the profile.
-      const signedPlayerId = await ensureGuestSession(player);
+      // Use this tab's identity, not the shared profile which another tab
+      // may have changed through OAuth while this guest tab was offline.
+      let tabPlayerId = player.id;
+      try { tabPlayerId = sessionStorage.getItem("stop_tab_player_id") || tabPlayerId; } catch {}
+      const tabProfile = {
+        id: tabPlayerId,
+        loginMethod: tabPlayerId.startsWith("guest_") ? "guest" : player.loginMethod,
+      };
+      const signedPlayerId = await ensureGuestSession(tabProfile);
       if (cancelled || !signedPlayerId) return;
+      const sessionToken = getSessionToken();
+      if (!sessionToken || sessionToken.split(".")[0] !== signedPlayerId) return;
       const res = await flushScoreOutbox(
-        (payload) => submitScoreMutation.mutateAsync({ data: payload }),
+        (payload) => submitScore(payload, { headers: { "x-stop-token": sessionToken } }),
         signedPlayerId,
       );
       if (cancelled || res.flushed <= 0) return;
@@ -469,9 +477,11 @@ export default function SoloGame() {
 
   const submitScoreMutation = useSubmitScore({
     mutation: {
-      // Read the token at submission time: guest sessions are established
-      // when the round is validated, after this hook has already rendered.
-      mutationFn: ({ data }) => submitScore(data, { headers: authHeaders() }),
+      // The caller captures the token together with the playerId. Never read
+      // the session a second time after building a guest-bound score payload.
+      mutationFn: ({ data, sessionToken }: any) => submitScore(data, {
+        headers: sessionToken ? { "x-stop-token": sessionToken } : {},
+      }),
     },
   });
   const queryClient = useQueryClient();
@@ -1221,17 +1231,19 @@ export default function SoloGame() {
       return;
     }
     const won = finalScore > finalAiScore;
+    // Capture one credential and derive the payload identity from that exact
+    // token. An OAuth handoff between payload construction and fetch cannot
+    // silently swap the request identity.
+    const sessionToken = getSessionToken();
+    const tokenPlayerId = sessionToken?.split(".")[0] ?? null;
+    const submittedPlayerId = tokenPlayerId ||
+      (player.loginMethod === "guest" && guestSessionProfileIdRef.current === player.id ? guestSessionPlayerIdRef.current : null) ||
+      player.id;
     submitScoreMutation.mutate({
+      sessionToken,
       data: {
         submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
-        // The signed token is tab-scoped. Another tab may update the shared
-        // profile to OAuth while this round is still owned by this guest tab.
-        // Match the submitted playerId to the credential this request will send.
-        playerId: (() => {
-          const tokenPlayerId = getSessionToken()?.split(".")[0];
-          if (tokenPlayerId?.startsWith("guest_")) return tokenPlayerId;
-          return (player.loginMethod === "guest" && guestSessionProfileIdRef.current === player.id ? guestSessionPlayerIdRef.current : null) || player.id;
-        })(),
+        playerId: submittedPlayerId,
         playerName: player.name,
         avatarColor: player.avatarColor,
         score: finalScore,
@@ -1241,7 +1253,7 @@ export default function SoloGame() {
         bonus: isBonus,
         scoreTokens: leaderboardScoreTokens,
       }
-    }, {
+    } as any, {
       onSuccess: (response: any) => {
         queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
         // The server updates the streak on score submit; refresh the calendar
@@ -1286,7 +1298,7 @@ export default function SoloGame() {
           if (hasServerProof) {
             await enqueueScoreOutbox({
               submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
-              playerId: (player.loginMethod === "guest" && guestSessionProfileIdRef.current === player.id ? guestSessionPlayerIdRef.current : null) || player.id,
+              playerId: submittedPlayerId,
               playerName: player.name,
               avatarColor: player.avatarColor,
               score: finalScore,
