@@ -143,7 +143,6 @@ function readStoredPlayer(): PlayerProfile | null {
 }
 
 const guestSessionPromises = new Map<string, Promise<string | null>>();
-const guestSessionIds = new Map<string, string>();
 
 export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<string | null> {
   if (!profile.id) return Promise.resolve(null);
