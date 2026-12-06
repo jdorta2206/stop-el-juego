@@ -235,6 +235,71 @@ export function validateRoundOffline(req: OfflineValidateRequest): OfflineValida
 // al principio de la cola.
 
 const OUTBOX_KEY = "stop-score-outbox-v1";
+const FAILED_SCORE_OUTBOX_KEY = "stop-score-outbox-failed-v1";
+const FAILED_SCORE_OUTBOX_LIMIT = 50;
+
+export type FailedScoreSubmission = {
+  id: string;
+  submissionId: string;
+  score: number;
+  letter: string;
+  mode: string;
+  createdAt: number;
+  failedAt: number;
+  status: number | null;
+  reason: "MISSING_VOUCHER" | "INVALID_REQUEST" | "ALREADY_CLAIMED" | "INVALID_VOUCHER";
+};
+
+function readFailedScoreSubmissions(): FailedScoreSubmission[] {
+  try {
+    const raw = localStorage.getItem(FAILED_SCORE_OUTBOX_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((item): item is FailedScoreSubmission =>
+          !!item && typeof item === "object" &&
+          typeof (item as FailedScoreSubmission).id === "string" &&
+          typeof (item as FailedScoreSubmission).failedAt === "number"
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function archiveRejectedScore(
+  entry: OutboxEntry,
+  status: number | null,
+  reason: FailedScoreSubmission["reason"],
+): boolean {
+  try {
+    const existing = readFailedScoreSubmissions();
+    const archived: FailedScoreSubmission = {
+      id: entry.id,
+      submissionId: entry.payload.submissionId ?? entry.id,
+      score: entry.payload.score,
+      letter: entry.payload.letter,
+      mode: entry.payload.mode,
+      createdAt: entry.createdAt,
+      failedAt: Date.now(),
+      status,
+      reason,
+    };
+    const next = [archived, ...existing.filter((item) => item.id !== entry.id)]
+      .slice(0, FAILED_SCORE_OUTBOX_LIMIT);
+    localStorage.setItem(FAILED_SCORE_OUTBOX_KEY, JSON.stringify(next));
+    return true;
+  } catch {
+    // Never delete a rejected score from the active outbox if its diagnostic
+    // record cannot be persisted.
+    return false;
+  }
+}
+
+/** Minimal local diagnostics for rejected scores; voucher tokens are never exposed. */
+export function getFailedScoreSubmissions(): FailedScoreSubmission[] {
+  return readFailedScoreSubmissions();
+}
 const PENDING_GUEST_SCORE_KEY = "stop-pending-guest-score-v1";
 const GUEST_SCORE_OAUTH_STARTED_KEY = "stop_guest_score_oauth_started";
 const GUEST_SCORE_OAUTH_COMPLETED_KEY = "stop_guest_score_oauth_completed";
@@ -535,7 +600,9 @@ export async function flushScoreOutbox(
         // They are no longer eligible for authoritative ranking; discard them
         // locally instead of retrying an unprovable score forever.
         if (!Array.isArray(next.payload?.scoreTokens) || next.payload.scoreTokens.length === 0) {
-          writeOutbox(cur.filter((entry) => entry.id !== next.id));
+          if (!archiveRejectedScore(next, null, "MISSING_VOUCHER")) break;
+          const after = readOutbox();
+          if (!writeOutbox(after.filter((entry) => entry.id !== next.id))) break;
           continue;
         }
         try {
@@ -555,6 +622,10 @@ export async function flushScoreOutbox(
           // client errors; keep network, auth, and server failures for retry.
           const status = (error as { status?: number } | null)?.status;
           if (status === 400 || status === 409 || status === 422) {
+            const reason: FailedScoreSubmission["reason"] =
+              status === 400 ? "INVALID_REQUEST" :
+              status === 409 ? "ALREADY_CLAIMED" : "INVALID_VOUCHER";
+            if (!archiveRejectedScore(next, status, reason)) break;
             const after = readOutbox();
             if (!writeOutbox(after.filter((entry) => entry.id !== next.id))) break;
             continue;
