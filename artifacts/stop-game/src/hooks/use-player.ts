@@ -116,6 +116,10 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       // switched to another profile (for example, a completed OAuth login).
       const current = readStoredPlayer();
       if (current?.id !== profile.id) return null;
+      // OAuth handoff writes its token before publishing the OAuth profile.
+      // Do not let a guest response arriving in that interval replace it.
+      const currentToken = localStorage.getItem(SESSION_TOKEN_KEY) || sessionStorage.getItem(SESSION_TOKEN_KEY);
+      if (currentToken !== previousToken) return null;
 
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
       if (data.id !== profile.id) writeStoredPlayer({ ...current, id: data.id });
