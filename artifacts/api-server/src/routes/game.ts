@@ -1636,7 +1636,7 @@ router.post("/validate", guestTrafficLimiter, async (req, res) => {
   // Daily challenge scores also enter the global leaderboard. Keep independent
   // single-use proofs so saving either ranking cannot consume the other's proof.
   const rankingScoreToken = requestedGameMode === "daily"
-    ? issueScoreToken(playerTotalScore, validatedCollectionWords, "solo", aiTotalScore, playerId)
+    ? issueScoreToken(playerTotalScore, validatedCollectionWords, "solo", aiTotalScore, playerId ?? "")
     : null;
 
   const response = ValidateRoundResponse.parse({
