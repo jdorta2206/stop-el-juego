@@ -331,7 +331,7 @@ router.get("/monthly", async (_req, res) => {
 // ============================================================
 // POSICIÓN PERSONAL MENSUAL (PRIVADA)
 // ============================================================
-router.get("/monthly/me", requirePlayerIdentity, async (req: AuthedRequest, res) => {
+router.get("/monthly/me", requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const playerId = req.playerId!;
   const rows = await db.execute(sql`
     WITH period_scores AS (
