@@ -169,7 +169,10 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
       localStorage.setItem(SESSION_TOKEN_KEY, data.token);
       guestSessionIds.set(profile.id, data.id);
       guestSessionIds.set(data.id, data.id);
-      if (data.id !== profile.id) {\n        migrateGuestLocalProgress(profile.id, data.id);\n        writeStoredPlayer({ ...activeProfile, id: data.id });\n      }
+      if (data.id !== profile.id) {
+        migrateGuestLocalProgress(profile.id, data.id);
+        writeStoredPlayer({ ...activeProfile, id: data.id });
+      }
       return data.id;
     } catch {
       return null;
@@ -214,7 +217,8 @@ function migrateGuestLocalProgress(previousId: string, canonicalId: string) {
   mergeJson("stop_streak_v1", (oldValue, newValue) => {
     const oldData = oldValue && typeof oldValue === "object" ? oldValue : {};
     const newData = newValue && typeof newValue === "object" ? newValue : {};
-    const dates = [oldData.lastPlayedDate, newData.lastPlayedDate].filter((v) => typeof v === "string").sort();\n    const latestDate = dates.length ? dates[dates.length - 1] : null;
+    const dates = [oldData.lastPlayedDate, newData.lastPlayedDate].filter((v) => typeof v === "string").sort();
+    const latestDate = dates.length ? dates[dates.length - 1] : null;
     return {
       current: oldData.lastPlayedDate === newData.lastPlayedDate
         ? Math.max(Number(oldData.current) || 0, Number(newData.current) || 0)
