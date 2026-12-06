@@ -90,10 +90,12 @@ const baseOpts = {
   message: { error: "Too many requests, slow down a bit ⏳" },
 };
 
-function limiter(prefix: string, windowMs: number, limit: number, keyGenerator: (req: Request) => string, options: { skipSuccessfulRequests?: boolean } = {}) {
+function limiter(prefix: string, windowMs: number, limit: number, keyGenerator: (req: Request) => string, options: { skipSuccessfulRequests?: boolean; skip?: (req: Request) => boolean } = {}) {
   return rateLimit({
     ...baseOpts,
     ...options,
+    // Custom skip rules must never disable the global health/readiness guard.
+    skip: (req: Request) => baseOpts.skip(req) || Boolean(options.skip?.(req)),
     windowMs,
     limit,
     keyGenerator,
