@@ -550,6 +550,13 @@ export function usePlayer() {
 
     try { localStorage.removeItem("stop_auth_dismissed_v1"); } catch {}
     const stored = readStoredPlayer();
+    try {
+      if (!sessionStorage.getItem(TAB_PLAYER_ID_KEY)) {
+        const tabTokenPlayerId = sessionStorage.getItem(SESSION_TOKEN_KEY)?.split(".")[0];
+        const initialTabPlayerId = tabTokenPlayerId?.startsWith("guest_") ? tabTokenPlayerId : stored?.id;
+        if (initialTabPlayerId) sessionStorage.setItem(TAB_PLAYER_ID_KEY, initialTabPlayerId);
+      }
+    } catch {}
 
     if (stored) {
       currentPlayerIdRef.current = stored.id;
