@@ -7,7 +7,7 @@ import { sendPushToPlayer } from "../lib/pushHelper";
 import { getAnalyticsSessionId, recordTrustedAnalyticsEvent } from "./analytics";
 import { resolveCosmetic } from "../lib/inventoryCatalog";
 import { SubmitScoreBody, GetLeaderboardQueryParams } from "@workspace/api-zod";
-import { scoreLimiter } from "../middlewares/rateLimit";
+import { scoreLimiter, guestTrafficLimiter } from "../middlewares/rateLimit";
 import { requirePlayerIdentity, type AuthedRequest } from "../lib/playerAuth";
 import { sumVerifiedBasePersistent, consumeScoreVoucherJtis, ceilingFromBase, absoluteCeiling } from "../lib/scoreToken";
 import { applyAuthoritativeSeasonEventsInTransaction } from "./season";
@@ -458,7 +458,7 @@ router.get("/profile/:playerId", async (req, res) => {
 // ============================================================
 // POST /scores
 // ============================================================
-router.post("/scores", scoreLimiter, requirePlayerIdentity, async (req: AuthedRequest, res) => {
+router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentity, async (req: AuthedRequest, res) => {
   const perfStartedAt = Date.now();
   let perfPhaseStartedAt = perfStartedAt;
   const logSlowPhase = (phase: string) => {
