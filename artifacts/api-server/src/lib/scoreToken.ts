@@ -202,8 +202,8 @@ export function sumVerifiedBase(
  * the player's vouchers. */
 export async function sumVerifiedBasePersistent(
   tokens: unknown,
-  maxTokens = Number.POSITIVE_INFINITY,
-  expectedPlayerId: string | undefined,
+  maxTokens: number,
+  expectedPlayerId: string,
 ): Promise<{
   base: number;
   verified: number;
