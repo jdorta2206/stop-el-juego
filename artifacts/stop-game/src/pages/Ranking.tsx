@@ -291,7 +291,7 @@ export default function Ranking() {
     queryFn: async ({ signal }) => {
       return fetchRankingJson("/api/ranking/monthly/me", signal, true);
     },
-    enabled: isLoggedInPlayer,
+    enabled: isLoggedInPlayer || guestSessionReady,
     refetchOnMount: "always",
     staleTime: 0,
     retry: false,
