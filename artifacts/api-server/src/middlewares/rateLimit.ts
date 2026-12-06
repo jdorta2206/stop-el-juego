@@ -2,7 +2,7 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import type { Request } from "express";
 import { db, indexesReady } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { readPlayerId, readPlayerIdPreferHeader, isLoggedInId } from "../lib/playerAuth";
+import { readPlayerIdPreferHeader, isLoggedInId } from "../lib/playerAuth";
 
 interface RateLimitStore {
   increment: (key: string) => Promise<{ totalHits: number; resetTime: Date }>;
