@@ -23,7 +23,7 @@ vi.mock("../middlewares/rateLimit", () => ({
 vi.mock("../lib/pushHelper", () => ({ sendPushToPlayer: vi.fn() }));
 vi.mock("./analytics", () => ({
   getAnalyticsSessionId: vi.fn(),
-  recordTrustedAnalyticsEvent: vi.fn(),
+  recordTrustedAnalyticsEvent: vi.fn(() => Promise.resolve()),
 }));
 vi.mock("../lib/inventoryCatalog", () => ({ resolveCosmetic: vi.fn(() => null) }));
 vi.mock("./season", () => ({ applyAuthoritativeSeasonEventsInTransaction: vi.fn() }));
