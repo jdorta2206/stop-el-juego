@@ -118,7 +118,9 @@ async function getOrCreateGuestSessionKey(): Promise<string | null> {
     return null;
   }
   const indexedDbKey = await getOrCreateGuestSessionKeyFromIndexedDb();
-  return indexedDbKey ?? getOrCreate();
+  // If neither cross-tab primitive is available, fail closed instead of
+  // allowing two tabs to mint different device identities from localStorage.
+  return indexedDbKey;
 }
 
 function readStoredPlayer(): PlayerProfile | null {
