@@ -240,17 +240,6 @@ describe("guest weekly ranking against PostgreSQL", () => {
     });
   });
 
-  it("includes the same guest in the historical global leaderboard", async () => {
-    const response = await fetch(`${baseUrl}/api/ranking/scores?limit=100`);
-    expect(response.status).toBe(200);
-    const body = await response.json() as {
-      players: Array<{ playerId: string }>;
-      total: number;
-    };
-    expect(body.players.some((player) => player.playerId === guestId)).toBe(true);
-    expect(body.total).toBeGreaterThan(0);
-  });
-
   it("writes a verified guest score to player_scores and game_history, then handles retries idempotently", async () => {
     const voucher = issueScoreToken(40, [], "solo", 0, guestId);
     expect(voucher).toBeTruthy();
@@ -299,6 +288,17 @@ describe("guest weekly ranking against PostgreSQL", () => {
       [guestId],
     );
     expect(historyAfterRetry.rows[0].count).toBe(1);
+
+    // The global historical leaderboard reads player_scores, so verify the
+    // guest created by this accepted submission is visible there as well.
+    const historical = await fetch(`${baseUrl}/api/ranking/scores?limit=100`);
+    expect(historical.status).toBe(200);
+    const historicalBody = await historical.json() as {
+      players: Array<{ playerId: string }>;
+      total: number;
+    };
+    expect(historicalBody.players.some((entry) => entry.playerId === guestId)).toBe(true);
+    expect(historicalBody.total).toBeGreaterThan(0);
   });
 
   it("rejects replayed vouchers and vouchers presented by a different guest", async () => {
