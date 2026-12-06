@@ -56,7 +56,6 @@ describe("explicit signed player identity", () => {
       headers: { "x-stop-token": headerToken },
     } as any;
     expect(readPlayerId(req)).toBe("google_account");
-    expect(readPlayerIdPreferHeader(req)).toBe("google_account");
     expect(readPlayerIdPreferHeader(req)).toBe("guest_device");
   });
 
@@ -67,5 +66,6 @@ describe("explicit signed player identity", () => {
       headers: { "x-stop-token": "invalid.token.value" },
     } as any;
     expect(readPlayerId(req)).toBe("google_account");
+    expect(readPlayerIdPreferHeader(req)).toBe("google_account");
   });
 });
