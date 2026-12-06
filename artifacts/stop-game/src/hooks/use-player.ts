@@ -216,7 +216,9 @@ function migrateGuestLocalProgress(previousId: string, canonicalId: string) {
     const newData = newValue && typeof newValue === "object" ? newValue : {};
     const dates = [oldData.lastPlayedDate, newData.lastPlayedDate].filter((v) => typeof v === "string").sort();\n    const latestDate = dates.length ? dates[dates.length - 1] : null;
     return {
-      current: latestDate === oldData.lastPlayedDate ? Number(oldData.current) || 0 : Number(newData.current) || 0,
+      current: oldData.lastPlayedDate === newData.lastPlayedDate
+        ? Math.max(Number(oldData.current) || 0, Number(newData.current) || 0)
+        : latestDate === oldData.lastPlayedDate ? Number(oldData.current) || 0 : Number(newData.current) || 0,
       longest: Math.max(Number(oldData.longest) || 0, Number(newData.longest) || 0),
       lastPlayedDate: latestDate,
     };
