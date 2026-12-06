@@ -981,7 +981,7 @@ router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityP
     // Halloween is an optional post-commit effect. The authoritative score,
     // history, vouchers and season state are already committed before this runs.
     // A Halloween failure must never roll back or invalidate the completed game.
-    if (certifiedMode === "solo" && Array.isArray(scoreTokens) && scoreTokens.length > 0) {
+    if (certifiedMode === "solo" && Array.isArray(scoreTokens) && scoreTokens.length > 0 && !playerId.startsWith("guest_")) {
       const halloweenEventKey = bonusTokenSetHash(playerId, scoreTokens);
       if (halloweenEventKey) {
         try {
