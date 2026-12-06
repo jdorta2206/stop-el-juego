@@ -58,7 +58,7 @@ export function issueScoreToken(
   collectionWords: Array<{ word: string; category: string }> = [],
   mode: ScoreVoucherMode = "solo",
   aiBase = 0,
-  playerId: string | null = null,
+  playerId: string,
 ): string | null {
   const secret = getSigningSecret();
   if (!secret || !playerId) return null;
