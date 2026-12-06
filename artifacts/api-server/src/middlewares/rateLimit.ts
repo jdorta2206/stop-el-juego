@@ -2,7 +2,7 @@ import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import type { Request } from "express";
 import { db, indexesReady } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { readPlayerId, isLoggedInId } from "../lib/playerAuth";
+import { readPlayerId, readPlayerIdPreferHeader, isLoggedInId } from "../lib/playerAuth";
 
 interface RateLimitStore {
   increment: (key: string) => Promise<{ totalHits: number; resetTime: Date }>;
@@ -117,7 +117,7 @@ export const scoreLimiter = limiter("score", 5 * 60_000, 30, playerKey);
 // OAuth accounts keep their existing per-account limits without a shared-IP penalty.
 export const guestTrafficLimiter = limiter("guest-traffic", 60_000, 240, (req) => ipKeyGenerator(req.ip ?? ""), {
   skip: (req) => {
-    const playerId = readPlayerId(req);
+    const playerId = readPlayerIdPreferHeader(req);
     return Boolean(playerId && isLoggedInId(playerId));
   },
 });
