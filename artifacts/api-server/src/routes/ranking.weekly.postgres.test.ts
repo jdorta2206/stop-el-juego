@@ -225,6 +225,32 @@ describe("guest weekly ranking against PostgreSQL", () => {
     });
   });
 
+  it("returns persisted guest scores in the public monthly PostgreSQL aggregate", async () => {
+    const response = await fetch(`${baseUrl}/api/ranking/monthly`);
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      players: Array<{ playerId: string; totalScore: number; gamesPlayed: number; wins: number }>;
+    };
+    const guest = body.players.find((player) => player.playerId === guestId);
+    expect(guest).toMatchObject({
+      playerId: guestId,
+      totalScore: 40,
+      gamesPlayed: 2,
+      wins: 1,
+    });
+  });
+
+  it("includes the same guest in the historical global leaderboard", async () => {
+    const response = await fetch(`${baseUrl}/api/ranking/scores?limit=100`);
+    expect(response.status).toBe(200);
+    const body = await response.json() as {
+      players: Array<{ playerId: string }>;
+      total: number;
+    };
+    expect(body.players.some((player) => player.playerId === guestId)).toBe(true);
+    expect(body.total).toBeGreaterThan(0);
+  });
+
   it("writes a verified guest score to player_scores and game_history, then handles retries idempotently", async () => {
     const voucher = issueScoreToken(40, [], "solo", 0, guestId);
     expect(voucher).toBeTruthy();
