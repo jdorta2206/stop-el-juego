@@ -4,6 +4,7 @@ let deriveGuestPlayerId: typeof import("./playerAuth")["deriveGuestPlayerId"];
 let readPlayerId: typeof import("./playerAuth")["readPlayerId"];
 let readPlayerIdPreferHeader: typeof import("./playerAuth")["readPlayerIdPreferHeader"];
 let signPlayerToken: typeof import("./playerAuth")["signPlayerToken"];
+let verifyClaimedIdentity: typeof import("./playerAuth")["verifyClaimedIdentity"];
 
 beforeAll(async () => {
   process.env.DATABASE_URL ||= "postgres://stop_test:stop_test@127.0.0.1:5432/stop_test";
@@ -13,6 +14,7 @@ beforeAll(async () => {
   readPlayerId = auth.readPlayerId;
   readPlayerIdPreferHeader = auth.readPlayerIdPreferHeader;
   signPlayerToken = auth.signPlayerToken;
+  verifyClaimedIdentity = auth.verifyClaimedIdentity;
 });
 
 describe("guest session identity derivation", () => {
@@ -67,5 +69,20 @@ describe("explicit signed player identity", () => {
     } as any;
     expect(readPlayerId(req)).toBe("google_account");
     expect(readPlayerIdPreferHeader(req)).toBeNull();
+  });
+});
+
+
+describe("guest claimed identity ownership", () => {
+  it("requires a matching signed guest token instead of trusting a public guest ID", async () => {
+    const guestId = "guest_publicly_visible_id";
+    const token = signPlayerToken(guestId);
+    expect(token).toBeTruthy();
+    const noToken = { headers: {}, cookies: {} } as any;
+    const matchingHeader = { headers: { "x-stop-token": token }, cookies: {} } as any;
+    const otherGuest = { headers: { "x-stop-token": signPlayerToken("guest_other") }, cookies: {} } as any;
+    expect(await verifyClaimedIdentity(noToken, guestId)).toBe(false);
+    expect(await verifyClaimedIdentity(matchingHeader, guestId)).toBe(true);
+    expect(await verifyClaimedIdentity(otherGuest, guestId)).toBe(false);
   });
 });
