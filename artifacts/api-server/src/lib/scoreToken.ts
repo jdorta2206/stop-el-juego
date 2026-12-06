@@ -203,7 +203,7 @@ export function sumVerifiedBase(
 export async function sumVerifiedBasePersistent(
   tokens: unknown,
   maxTokens = Number.POSITIVE_INFINITY,
-  expectedPlayerId?: string,
+  expectedPlayerId: string | undefined,
 ): Promise<{
   base: number;
   verified: number;
