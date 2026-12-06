@@ -502,6 +502,9 @@ export default function SoloGame() {
   // the game and hand them back on submit so the server can clamp a fabricated
   // total. Reset per new game (where totalScore resets to 0), not per round.
   const scoreTokensRef = useRef<string[]>([]);
+  // Bind every voucher in one logical game to the exact credential used for
+  // validation. OAuth handoff in another render must not swap the final submit.
+  const gameVoucherSessionRef = useRef<{ playerId: string; token: string } | null>(null);
   // Independent proof for the global leaderboard when the daily proof is consumed.
   const rankingScoreTokensRef = useRef<string[]>([]);
   // Stable idempotency key for the logical game score. It survives all round
@@ -588,6 +591,7 @@ export default function SoloGame() {
     if (newGame) {
       scoreTokensRef.current = [];
       rankingScoreTokensRef.current = [];
+      gameVoucherSessionRef.current = null;
     }
     if (halloweenScareTimerRef.current) clearTimeout(halloweenScareTimerRef.current);
     if (halloweenAnswerScareTimerRef.current) clearTimeout(halloweenAnswerScareTimerRef.current);
@@ -820,12 +824,19 @@ export default function SoloGame() {
     try {
       // Ensure the server has signed this guest identity before it issues
       // round vouchers; on failure the game still falls back to offline play.
-      if (player) {
+      if (!gameVoucherSessionRef.current) {
+        if (!player) throw new Error("player-session-unavailable");
         const signedPlayerId = await ensureGuestSession(player);
         if (!signedPlayerId) throw new Error("guest-session-unavailable");
+        const signedToken = getSessionToken();
+        if (!signedToken || signedToken.split(".")[0] !== signedPlayerId) {
+          throw new Error("guest-session-token-mismatch");
+        }
+        gameVoucherSessionRef.current = { playerId: signedPlayerId, token: signedToken };
         guestSessionPlayerIdRef.current = signedPlayerId;
         guestSessionProfileIdRef.current = player.id;
       }
+      const roundSession = gameVoucherSessionRef.current;
       // ⏱️ Timeout duro de 25s: si la IA del backend se cuelga con
       // respuestas inválidas / palabras inventadas, NO dejamos al usuario
       // atascado en "EL JUICIO". Disparamos el fallback offline / RESULTS.
@@ -842,7 +853,7 @@ export default function SoloGame() {
             "X-Stop-Timezone": (() => {
               try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
             })(),
-            ...authHeaders(),
+            "x-stop-token": roundSession.token,
           },
         }),
         new Promise<ValidateRoundResponse>((_, reject) =>
@@ -1234,8 +1245,8 @@ export default function SoloGame() {
     // Capture one credential and derive the payload identity from that exact
     // token. An OAuth handoff between payload construction and fetch cannot
     // silently swap the request identity.
-    const sessionToken = getSessionToken();
-    const tokenPlayerId = sessionToken?.split(".")[0] ?? null;
+    const sessionToken = gameVoucherSessionRef.current?.token ?? getSessionToken();
+    const tokenPlayerId = gameVoucherSessionRef.current?.playerId ?? sessionToken?.split(".")[0] ?? null;
     const submittedPlayerId = tokenPlayerId ||
       (player.loginMethod === "guest" && guestSessionProfileIdRef.current === player.id ? guestSessionPlayerIdRef.current : null) ||
       player.id;
