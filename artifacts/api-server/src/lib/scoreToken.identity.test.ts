@@ -1,12 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 let issueScoreToken: typeof import("./scoreToken")["issueScoreToken"];
+let sumVerifiedBase: typeof import("./scoreToken")["sumVerifiedBase"];
 
 beforeAll(async () => {
   process.env.DATABASE_URL ||= "postgres://stop_test:stop_test@127.0.0.1:5432/stop_test";
   process.env.SESSION_SECRET = "score-token-identity-test-secret-32";
   const scoreToken = await import("./scoreToken");
   issueScoreToken = scoreToken.issueScoreToken;
+  sumVerifiedBase = scoreToken.sumVerifiedBase;
 });
 
 describe("score voucher identity binding", () => {
@@ -18,7 +20,12 @@ describe("score voucher identity binding", () => {
     const parts = token!.split(".");
     expect(parts).toHaveLength(9);
     expect(Buffer.from(parts[7], "base64url").toString("utf8")).toBe(guestId);
-    expect(parts[8]).toBeTruthy();
+    expect(sumVerifiedBase([token]).verified).toBe(1);
+
+    // The identity is part of the HMAC payload: changing it without
+    // recomputing the signature must invalidate the voucher.
+    parts[7] = Buffer.from("another-guest-id", "utf8").toString("base64url");
+    expect(sumVerifiedBase([parts.join(".")]).verified).toBe(0);
   });
 
   it("does not issue an unbound voucher when no signed player identity exists", () => {
