@@ -70,7 +70,7 @@ router.get("/", (req, res) => {
 });
 
 // GET /api/daily/status?playerId=...&language=es → authoritative completion state
-router.get("/status", requirePlayerIdentity, async (req: AuthedRequest, res) => {
+router.get("/status", requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const playerId = typeof req.query.playerId === "string" ? req.query.playerId.trim() : "";
   if (!playerId) {
     res.status(400).json({ error: "Invalid daily status request" });
@@ -80,11 +80,7 @@ router.get("/status", requirePlayerIdentity, async (req: AuthedRequest, res) => 
     res.status(403).json({ error: "Identity verification failed" });
     return;
   }
-  // Daily challenge results for guests intentionally remain local-only.
-  if (!isLoggedInId(playerId)) {
-    res.status(403).json({ error: "Daily results require a registered account" });
-    return;
-  }
+  // Signed guest sessions may read their own daily result, matching the guest submission flow.
   const requestedLanguage = typeof req.query.language === "string" ? req.query.language.trim().toLowerCase() : "es";
   const language = ["es", "en", "pt", "fr"].includes(requestedLanguage) ? requestedLanguage : "es";
   const today = getTodayForPlayer(req);
