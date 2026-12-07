@@ -290,6 +290,7 @@ app.use((err: any, req: express.Request, res: express.Response, _next: express.N
     path: req.path.slice(0, 160),
     status: Number(err?.statusCode ?? err?.status ?? 500),
     code: safeCode,
+    message: safeServerDiagnosticText(err?.message ?? err),
   }));
   const explicitPlatform = String(req.headers["x-client-platform"] ?? "").toLowerCase();
   const platform = String(req.headers["x-client-twa"] ?? "") === "1"
