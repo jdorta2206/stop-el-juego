@@ -2579,33 +2579,40 @@ router.get("/:roomCode/events", async (req, res) => {
     res.status(403).json({ error: "Invalid or expired room event ticket" });
     return;
   }
-  const playerId = ticketPlayerId ?? suppliedPlayerId;
+  let playerId = ticketPlayerId ?? suppliedPlayerId;
 
   // 1. Room must exist before we ever touch the in-memory map.
   const [roomRow] = await db.select().from(roomsTable).where(eq(roomsTable.roomCode, code)).limit(1);
   if (!roomRow) { res.status(404).json({ error: "Room not found" }); return; }
 
-  // 2. Never trust a playerId supplied by EventSource. For private rooms the
-  // caller must be a member; for public rooms a caller claiming a logged-in
-  // identity must also prove ownership, otherwise a known member id could be
-  // used to receive the full (non-spectator) room payload.
-  const members = parsePlayers(roomRow.playersJson);
-  const isMember = !!playerId && members.some((p: any) => p.playerId === playerId);
-  if ((roomRow as any).isPublic === false && !isMember) {
-    res.status(403).json({ error: "Not a member of this room" }); return;
-  }
+  // 2. EventSource cannot send the tab token. New clients exchange it for a
+  // room-scoped ticket above. During rollout, legacy OAuth clients can still
+  // prove identity with their HttpOnly cookie; legacy guest playerId query
+  // parameters are NOT credentials and must never unlock member room data.
   if (ticketPlayerId && suppliedPlayerId !== ticketPlayerId) {
     res.status(403).json({ error: "Identity verification failed" });
     return;
   }
-  if (!ticketPlayerId && playerId && isLoggedInId(playerId) && isAuthConfigured()) {
-    // Legacy OAuth clients authenticate through the HttpOnly cookie until the
-    // ticket-capable frontend is rolled out.
-    const verified = readPlayerId(req);
+  if (!ticketPlayerId && playerId && isLoggedInId(playerId)) {
+    const verified = isAuthConfigured() ? readPlayerId(req) : null;
     if (verified !== playerId) {
       res.status(403).json({ error: "Identity verification failed" });
       return;
     }
+  } else if (!ticketPlayerId) {
+    // Old guest clients may continue watching public rooms, but only as
+    // anonymous spectators. Private rooms require the ticket-capable client.
+    if ((roomRow as any).isPublic === false) {
+      res.status(403).json({ error: "Room event ticket required" });
+      return;
+    }
+    playerId = "";
+  }
+
+  const members = parsePlayers(roomRow.playersJson);
+  const isMember = !!playerId && members.some((p: any) => p.playerId === playerId);
+  if ((roomRow as any).isPublic === false && !isMember) {
+    res.status(403).json({ error: "Not a member of this room" }); return;
   }
 
   // 3. Bound the per-room subscription set so a single hot room can't drown the box.
