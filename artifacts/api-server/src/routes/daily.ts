@@ -120,47 +120,12 @@ router.post("/submit", requirePlayerIdentityPreferHeader, async (req: AuthedRequ
     return;
   }
 
-  let [canonicalPlayer] = await db
-    .select({
-      playerName: playerScoresTable.playerName,
-      avatarColor: playerScoresTable.avatarColor,
-    })
-    .from(playerScoresTable)
-    .where(eq(playerScoresTable.playerId, playerId))
-    .limit(1);
-
-  // A fresh guest may have a signed identity but no player_scores row yet
-  // (daily challenge can be their first game). Create the minimal profile
-  // only after the signed identity has been verified above.
-  if (!canonicalPlayer) {
-    const safePlayerName = typeof playerName === "string"
-      ? playerName.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 40)
-      : "";
-    const safeAvatarColor = typeof req.body?.avatarColor === "string" && /^#[0-9a-fA-F]{6}$/.test(req.body.avatarColor)
-      ? req.body.avatarColor
-      : "#e53e3e";
-    await db.insert(playerScoresTable).values({
-      playerId,
-      playerName: safePlayerName || "Invitado",
-      avatarColor: safeAvatarColor,
-    }).onConflictDoNothing({ target: playerScoresTable.playerId });
-
-    [canonicalPlayer] = await db
-      .select({
-        playerName: playerScoresTable.playerName,
-        avatarColor: playerScoresTable.avatarColor,
-      })
-      .from(playerScoresTable)
-      .where(eq(playerScoresTable.playerId, playerId))
-      .limit(1);
-  }
-  if (!canonicalPlayer) {
-    res.status(500).json({ error: "Unable to initialize player profile" });
-    return;
-  }
-  const canonicalPlayerName = canonicalPlayer.playerName;
-  const canonicalAvatarColor = canonicalPlayer.avatarColor;
-
+  const safePlayerName = typeof playerName === "string"
+    ? playerName.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 40)
+    : "";
+  const safeAvatarColor = typeof req.body?.avatarColor === "string" && /^#[0-9a-fA-F]{6}$/.test(req.body.avatarColor)
+    ? req.body.avatarColor
+    : "#e53e3e";
   // 🔒 Bind the submission to the server-generated challenge. A client must not
   // be able to submit a score under a different letter/language for today's
   // ranking. Unsupported languages fall back to Spanish for GET, but submissions
@@ -201,6 +166,23 @@ router.post("/submit", requirePlayerIdentityPreferHeader, async (req: AuthedRequ
   let submitted = false;
   try {
     await db.transaction(async (tx) => {
+      // A fresh guest may have a signed identity but no player_scores row yet.
+      // Provision it in this same transaction as the daily result and voucher use.
+      await tx.insert(playerScoresTable).values({
+        playerId,
+        playerName: safePlayerName || "Invitado",
+        avatarColor: safeAvatarColor,
+      }).onConflictDoNothing({ target: playerScoresTable.playerId });
+      const [canonicalPlayer] = await tx
+        .select({
+          playerName: playerScoresTable.playerName,
+          avatarColor: playerScoresTable.avatarColor,
+        })
+        .from(playerScoresTable)
+        .where(eq(playerScoresTable.playerId, playerId))
+        .limit(1);
+      if (!canonicalPlayer) throw new Error("DAILY_PLAYER_PROFILE_MISSING");
+
       const existing = await tx
         .select()
         .from(dailyResultsTable)
@@ -218,8 +200,8 @@ router.post("/submit", requirePlayerIdentityPreferHeader, async (req: AuthedRequ
 
       const inserted = await tx.insert(dailyResultsTable).values({
         playerId,
-        playerName: canonicalPlayerName,
-        avatarColor: canonicalAvatarColor || "#e53e3e",
+        playerName: canonicalPlayer.playerName,
+        avatarColor: canonicalPlayer.avatarColor || "#e53e3e",
         challengeDate: today,
         score: safeScore,
         letter,
