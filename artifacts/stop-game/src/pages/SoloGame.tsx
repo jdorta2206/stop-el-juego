@@ -868,10 +868,15 @@ export default function SoloGame() {
           setTimeout(() => reject(new Error("validate-timeout")), TIMEOUT_MS)
         ),
       ]);
-    } catch {
-      // 📡 Sin conexión O timeout del servidor: validamos localmente con el
-      // diccionario cacheado. Si nunca se descargó el bundle, apiData seguirá
-      // null y caemos al fallback de cero puntos más abajo.
+    } catch (validationError: unknown) {
+      // Keep the game playable with the cached dictionary, but never label a
+      // server/session failure as a real offline connection.
+      const actuallyOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+      const httpStatus =
+        validationError && typeof validationError === "object" &&
+        "status" in validationError && typeof validationError.status === "number"
+          ? validationError.status
+          : null;
       const local = validateRoundOffline({
         letter,
         language: getCurrentLang(),
@@ -879,7 +884,24 @@ export default function SoloGame() {
       });
       if (local) {
         apiData = local;
-        setIsOffline(true);
+        setIsOffline(actuallyOffline);
+      }
+      if (!actuallyOffline) {
+        const title =
+          lang === "en" ? "Round not verified by the server" :
+          lang === "pt" ? "Ronda não verificada pelo servidor" :
+          lang === "fr" ? "Manche non vérifiée par le serveur" :
+          "Ronda no verificada por el servidor";
+        const description = httpStatus === 401
+          ? (lang === "en" ? "Your session was rejected. This round is local and won't count in the official ranking." :
+             lang === "pt" ? "A tua sessão foi rejeitada. Esta ronda é local e não contará no ranking oficial." :
+             lang === "fr" ? "Ta session a été refusée. Cette manche est locale et ne comptera pas au classement officiel." :
+             "El servidor ha rechazado tu sesión. Esta ronda queda en local y no contará en el ranking oficial.")
+          : (lang === "en" ? "The server could not validate this round. Your local result won't count in the official ranking." :
+             lang === "pt" ? "O servidor não conseguiu validar esta ronda. O resultado local não contará no ranking oficial." :
+             lang === "fr" ? "Le serveur n'a pas pu valider cette manche. Le résultat local ne comptera pas au classement officiel." :
+             "El servidor no ha podido validar esta ronda. El resultado local no contará en el ranking oficial.");
+        toast({ title, description });
       }
     }
 
