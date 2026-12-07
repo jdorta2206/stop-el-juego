@@ -4,18 +4,6 @@ import { once } from "node:events";
 import { randomUUID } from "node:crypto";
 import { pool } from "@workspace/db";
 
-const identity = vi.hoisted(() => ({ guestId: "" }));
-
-vi.mock("../lib/playerAuth", () => {
-  const guestAuth = (req: any, _res: any, next: any) => {
-    req.playerId = identity.guestId;
-    next();
-  };
-  return {
-    requirePlayerIdentity: guestAuth,
-    requirePlayerIdentityPreferHeader: guestAuth,
-  };
-});
 vi.mock("../middlewares/rateLimit", () => ({
   scoreLimiter: (_req: any, _res: any, next: any) => next(),
   guestTrafficLimiter: (_req: any, _res: any, next: any) => next(),
@@ -38,11 +26,11 @@ describe("guest weekly ranking against PostgreSQL", () => {
   let server: ReturnType<express.Express["listen"]>;
   let baseUrl = "";
   let issueScoreToken: typeof import("../lib/scoreToken")["issueScoreToken"];
+  let signPlayerToken: typeof import("../lib/playerAuth")["signPlayerToken"];
 
   beforeAll(async () => {
     process.env.DATABASE_URL ||= "postgres://stop_test:stop_test@127.0.0.1:5432/stop_test";
     process.env.SESSION_SECRET = "ranking-postgres-integration-secret-32";
-    identity.guestId = guestId;
 
     // CI provides an isolated PostgreSQL service. Use the real schema needed by
     // both the weekly reads and the authoritative score-write transaction.
@@ -159,6 +147,8 @@ describe("guest weekly ranking against PostgreSQL", () => {
 
     const scoreToken = await import("../lib/scoreToken");
     issueScoreToken = scoreToken.issueScoreToken;
+    const playerAuth = await import("../lib/playerAuth");
+    signPlayerToken = playerAuth.signPlayerToken;
 
     await pool.query(
       `INSERT INTO player_scores (player_id, player_name, avatar_color)
@@ -214,7 +204,7 @@ describe("guest weekly ranking against PostgreSQL", () => {
 
   it("returns the same persisted guest aggregate from the private weekly-position endpoint", async () => {
     const response = await fetch(`${baseUrl}/api/ranking/weekly/me`, {
-      headers: { "x-stop-token": "integration-test-token" },
+      headers: { "x-stop-token": signPlayerToken(guestId)! },
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
@@ -227,7 +217,7 @@ describe("guest weekly ranking against PostgreSQL", () => {
 
   it("returns the persisted guest aggregate from the private monthly-position endpoint", async () => {
     const response = await fetch(`${baseUrl}/api/ranking/monthly/me`, {
-      headers: { "x-stop-token": "integration-test-token" },
+      headers: { "x-stop-token": signPlayerToken(guestId)! },
     });
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
@@ -269,7 +259,7 @@ describe("guest weekly ranking against PostgreSQL", () => {
 
     const first = await fetch(`${baseUrl}/api/ranking/scores`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-stop-token": "integration-test-token" },
+      headers: { "content-type": "application/json", "x-stop-token": signPlayerToken(guestId)! },
       body: JSON.stringify(payload),
     });
     expect(first.status, await first.clone().text()).toBe(201);
@@ -287,7 +277,7 @@ describe("guest weekly ranking against PostgreSQL", () => {
 
     const retry = await fetch(`${baseUrl}/api/ranking/scores`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-stop-token": "integration-test-token" },
+      headers: { "content-type": "application/json", "x-stop-token": signPlayerToken(guestId)! },
       body: JSON.stringify(payload),
     });
     expect(retry.status).toBe(201);
@@ -316,7 +306,7 @@ describe("guest weekly ranking against PostgreSQL", () => {
     });
 
     const weeklyMe = await fetch(`${baseUrl}/api/ranking/weekly/me`, {
-      headers: { "x-stop-token": "integration-test-token" },
+      headers: { "x-stop-token": signPlayerToken(guestId)! },
     });
     expect(weeklyMe.status).toBe(200);
     expect(await weeklyMe.json()).toMatchObject({
@@ -342,7 +332,7 @@ describe("guest weekly ranking against PostgreSQL", () => {
     expect(replayVoucher).toBeTruthy();
     const first = await fetch(`${baseUrl}/api/ranking/scores`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-stop-token": "integration-test-token" },
+      headers: { "content-type": "application/json", "x-stop-token": signPlayerToken(guestId)! },
       body: JSON.stringify({
         playerId: guestId,
         playerName: "Invitado integración",
@@ -357,7 +347,7 @@ describe("guest weekly ranking against PostgreSQL", () => {
 
     const replay = await fetch(`${baseUrl}/api/ranking/scores`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-stop-token": "integration-test-token" },
+      headers: { "content-type": "application/json", "x-stop-token": signPlayerToken(guestId)! },
       body: JSON.stringify({
         playerId: guestId,
         playerName: "Invitado integración",
@@ -373,10 +363,9 @@ describe("guest weekly ranking against PostgreSQL", () => {
 
     const crossGuestVoucher = issueScoreToken(20, [], "solo", 0, guestId);
     expect(crossGuestVoucher).toBeTruthy();
-    identity.guestId = otherGuestId;
     const crossGuest = await fetch(`${baseUrl}/api/ranking/scores`, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-stop-token": "integration-test-token" },
+      headers: { "content-type": "application/json", "x-stop-token": signPlayerToken(otherGuestId)! },
       body: JSON.stringify({
         playerId: otherGuestId,
         playerName: "Otro invitado",
@@ -389,7 +378,6 @@ describe("guest weekly ranking against PostgreSQL", () => {
     });
     expect(crossGuest.status).toBe(422);
     expect(await crossGuest.json()).toMatchObject({ error: "INVALID_SCORE_VOUCHER" });
-    identity.guestId = guestId;
   });
 
   it("keeps UTC week and month boundaries as timezone-independent timestamps", async () => {
