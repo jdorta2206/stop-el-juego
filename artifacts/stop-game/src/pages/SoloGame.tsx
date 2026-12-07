@@ -367,15 +367,33 @@ export default function SoloGame() {
           (payload) => submitScore(payload, { headers: { "x-stop-token": sessionToken } }),
           signedPlayerId,
         );
-        if (cancelled || res.flushed <= 0) return;
-        queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
-        const n = res.flushed;
-        const msg =
-          lang === "en" ? `${n} pending score${n > 1 ? "s" : ""} synced!` :
-          lang === "pt" ? `${n} pontuação${n > 1 ? "ões" : ""} pendente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!` :
-          lang === "fr" ? `${n} score${n > 1 ? "s" : ""} en attente synchronisé${n > 1 ? "s" : ""} !` :
-          `¡${n} puntuación${n > 1 ? "es" : ""} pendiente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!`;
-        toast({ title: "🛰️ " + msg });
+        if (cancelled) return;
+        if (res.flushed > 0) {
+          queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
+          const n = res.flushed;
+          const msg =
+            lang === "en" ? `${n} pending score${n > 1 ? "s" : ""} synced!` :
+            lang === "pt" ? `${n} pontuação${n > 1 ? "ões" : ""} pendente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!` :
+            lang === "fr" ? `${n} score${n > 1 ? "s" : ""} en attente synchronisé${n > 1 ? "s" : ""} !` :
+            `¡${n} puntuación${n > 1 ? "es" : ""} pendiente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!`;
+          toast({ title: "🛰️ " + msg });
+        }
+        if (res.recoveryRequired > 0) {
+          let alreadyNotified = false;
+          try {
+            const noticeKey = `stop_outbox_recovery_notice:${signedPlayerId}`;
+            alreadyNotified = sessionStorage.getItem(noticeKey) === "1";
+            if (!alreadyNotified) sessionStorage.setItem(noticeKey, "1");
+          } catch {}
+          if (!alreadyNotified) {
+            const recoveryMsg =
+              lang === "en" ? `${res.recoveryRequired} offline score${res.recoveryRequired > 1 ? "s need" : " needs"} recovery. Kept on this device, but expired proof cannot qualify for the ranking.` :
+              lang === "pt" ? `${res.recoveryRequired} pontuação(ões) offline precisa(m) de recuperação. Ficaram guardadas neste dispositivo, mas comprovantes expirados não permitem entrar no ranking.` :
+              lang === "fr" ? `${res.recoveryRequired} score(s) hors ligne à récupérer. Conservé(s) sur cet appareil, mais une preuve expirée ne permet pas le classement.` :
+              `${res.recoveryRequired} puntuación(es) sin conexión necesita(n) recuperación. Se conserva(n) en este dispositivo, pero un comprobante caducado impide incluirla(s) en el ranking.`;
+            toast({ title: "⚠️ " + recoveryMsg });
+          }
+        }
       } finally {
         flushing = false;
       }
