@@ -422,7 +422,9 @@ function writeStoredPlayer(profile: PlayerProfile | null) {
       sessionStorage.setItem(TAB_PLAYER_ID_KEY, profile.id);
       if (isLoggedInId(profile.id)) {
         const tabToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
-        if (tabToken?.split(".")[0]?.startsWith("guest_")) {
+        // OAuth handoff changes this tab identity. Retire any token bound to
+        // the previous guest UUID (including canonical UUIDs without guest_).
+        if (tabToken && tabToken.split(".")[0] !== profile.id) {
           sessionStorage.removeItem(SESSION_TOKEN_KEY);
         }
       }
