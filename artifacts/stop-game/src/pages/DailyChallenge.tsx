@@ -143,11 +143,11 @@ export default function DailyChallenge() {
         if (!controller.signal.aborted) setRankingsError(true);
       });
 
-    // Logged-in players use the server as the source of truth. Local storage
-    // is only a guest fallback because guests have no server daily result.
+    // The server stores daily results for registered players and signed guests.
+    // Keep local storage as an offline fallback for guests only.
     const guestDailyKey = `stop_daily_${getTodayStr()}_${lang}_${player?.id || "guest"}`;
     const localPlayed = localStorage.getItem(guestDailyKey);
-    if (!player || player.loginMethod === "guest") {
+    if (!player) {
       if (localPlayed) {
         setPlayedToday(true);
         setMyScore(Number(localPlayed));
@@ -164,11 +164,18 @@ export default function DailyChallenge() {
           if (d.played) {
             setPlayedToday(true);
             setMyScore(typeof d.score === "number" ? d.score : null);
+          } else {
+            setPlayedToday(false);
+            setMyScore(null);
           }
         })
         .catch(() => {
           if (controller.signal.aborted) return;
-          // Do not block a logged-in player based on stale local state.
+          if (player.loginMethod === "guest" && localPlayed) {
+            setPlayedToday(true);
+            setMyScore(Number(localPlayed));
+            return;
+          }
           setPlayedToday(false);
           setMyScore(null);
         });
