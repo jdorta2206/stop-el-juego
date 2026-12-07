@@ -48,6 +48,20 @@ describe("score voucher identity binding", () => {
     expect(accepted.voucherJtis).toHaveLength(1);
   });
 
+  it("keeps the largest supported round proof below the parser limit", async () => {
+    const playerId = "guest_" + "a".repeat(122);
+    const words = Array.from({ length: 16 }, (_, index) => ({
+      word: String(index).padEnd(80, "w"),
+      category: "category".padEnd(80, "c"),
+    }));
+    const token = issueScoreToken(100_000, words, "solo", 100_000, playerId);
+    expect(token).not.toBeNull();
+    expect(token!.length).toBeLessThan(16_384);
+    const verified = await sumVerifiedBasePersistent([token], 1, playerId);
+    expect(verified.verified).toBe(1);
+    expect(verified.collectionWords).toHaveLength(16);
+  });
+
   it("does not issue an unbound voucher when no signed player identity exists", () => {
     expect(issueScoreToken(42, [], "solo", 12, "")).toBeNull();
   });
