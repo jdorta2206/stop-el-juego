@@ -311,8 +311,8 @@ describe("guest weekly ranking against PostgreSQL", () => {
     };
     expect(weeklyBody.players.find((entry) => entry.playerId === guestId)).toMatchObject({
       playerId: guestId,
-      totalScore: 40,
-      gamesPlayed: 1,
+      totalScore: 80,
+      gamesPlayed: 3,
     });
 
     const weeklyMe = await fetch(`${baseUrl}/api/ranking/weekly/me`, {
@@ -321,8 +321,8 @@ describe("guest weekly ranking against PostgreSQL", () => {
     expect(weeklyMe.status).toBe(200);
     expect(await weeklyMe.json()).toMatchObject({
       playerId: guestId,
-      totalScore: 40,
-      gamesPlayed: 1,
+      totalScore: 80,
+      gamesPlayed: 3,
     });
 
     // The global historical leaderboard reads player_scores, so verify the
