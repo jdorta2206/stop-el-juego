@@ -142,7 +142,21 @@ export function useProgression(playerId?: string) {
     });
   }, [playerId]);
 
+  const setXpFromServer = useCallback((serverXp: number) => {
+    if (!Number.isFinite(serverXp) || serverXp < 0) return;
+    setXp(prev => {
+      const nextXp = Math.floor(serverXp);
+      if (calcLevel(nextXp) > calcLevel(prev)) {
+        setLevelUpInfo({ from: calcLevel(prev), to: calcLevel(nextXp) });
+      }
+      try {
+        localStorage.setItem(xpStorageKey(playerId), String(nextXp));
+      } catch {}
+      return nextXp;
+    });
+  }, [playerId]);
+
   const clearLevelUp = useCallback(() => setLevelUpInfo(null), []);
 
-  return { xp, level, progress, currentLevelXp, nextLevelXp, addXp, levelUpInfo, clearLevelUp };
+  return { xp, level, progress, currentLevelXp, nextLevelXp, addXp, setXpFromServer, levelUpInfo, clearLevelUp };
 }

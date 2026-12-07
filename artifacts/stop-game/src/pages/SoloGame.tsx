@@ -117,7 +117,7 @@ export default function SoloGame() {
   const adsBlocked = isPremium || premiumLoading || !!premiumError;
   const { streak: soloStreak, recordPlay } = useStreak(player?.id);
   const { t, lang } = useT();
-  const { addXp, levelUpInfo, clearLevelUp } = useProgression(player?.id);
+  const { addXp, setXpFromServer, levelUpInfo, clearLevelUp } = useProgression(player?.id);
   const [, setLocation] = useLocation();
   const [gameState, setGameState] = useState<GameState>("LOBBY");
   const [currentLetter, setCurrentLetter] = useState<string>("");
@@ -575,6 +575,7 @@ export default function SoloGame() {
     if (newGame) {
       scoreTokensRef.current = [];
       rankingScoreTokensRef.current = [];
+      setLastXpGain(0);
     }
     if (halloweenScareTimerRef.current) clearTimeout(halloweenScareTimerRef.current);
     if (halloweenAnswerScareTimerRef.current) clearTimeout(halloweenAnswerScareTimerRef.current);
@@ -1204,9 +1205,11 @@ export default function SoloGame() {
       return;
     }
     const won = finalScore > finalAiScore;
+    const submittedGameId = gameSubmissionIdRef.current;
+    const submissionId = `${submittedGameId ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`;
     submitScoreMutation.mutate({
       data: {
-        submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
+        submissionId,
         playerId: player.id,
         playerName: player.name,
         avatarColor: player.avatarColor,
@@ -1219,6 +1222,16 @@ export default function SoloGame() {
       }
     }, {
       onSuccess: (response: any) => {
+        // Registered-player XP is awarded and persisted by the server.
+        // Never add a second, client-calculated amount to that progression.
+        if (typeof response?.xp === "number" && Number.isFinite(response.xp) && response.xp >= 0) {
+          setXpFromServer(response.xp);
+        }
+        const confirmedXpGain = response?.rewards?.xpAwarded;
+        if (submittedGameId && gameSubmissionIdRef.current === submittedGameId &&
+            typeof confirmedXpGain === "number" && Number.isFinite(confirmedXpGain) && confirmedXpGain >= 0) {
+          setLastXpGain(confirmedXpGain);
+        }
         queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
         // The server updates the streak on score submit; refresh the calendar
         // query so Home / Daily show the new authoritative streak right away.
@@ -1261,7 +1274,7 @@ export default function SoloGame() {
           const hasServerProof = leaderboardScoreTokens.length > 0;
           if (hasServerProof) {
             await enqueueScoreOutbox({
-              submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
+              submissionId,
               playerId: player.id,
               playerName: player.name,
               avatarColor: player.avatarColor,
@@ -1344,17 +1357,22 @@ export default function SoloGame() {
       const validCount = results
         ? Object.values(results.results ?? {}).filter(r => ((r as CategoryResult).player?.score ?? 0) > 0).length
         : 0;
-      const baseXp = calcXpFromResults(validCount, totalScore, aiTotalScore);
-      const multiplier =
-        activeCard === "double_or_nothing" ? (roundWon ? 3 : 0) :
-        randomEvent === "double_xp" ? 2 :
-        randomEvent === "speed" && roundWon ? 3 :
-        combo >= 4 ? 2 :
-        combo >= 2 ? 1.5 :
-        1;
-      const xpGained = Math.round(baseXp * multiplier);
-      addXp(xpGained);
-      setLastXpGain(xpGained);
+      // Guests keep device-local progression. Registered players receive XP
+      // only from the accepted server score response above; awarding a local
+      // estimate here caused the displayed XP to be overwritten on next sync.
+      if (!player || player.loginMethod === "guest") {
+        const baseXp = calcXpFromResults(validCount, totalScore, aiTotalScore);
+        const multiplier =
+          activeCard === "double_or_nothing" ? (roundWon ? 3 : 0) :
+          randomEvent === "double_xp" ? 2 :
+          randomEvent === "speed" && roundWon ? 3 :
+          combo >= 4 ? 2 :
+          combo >= 2 ? 1.5 :
+          1;
+        const xpGained = Math.round(baseXp * multiplier);
+        addXp(xpGained);
+        setLastXpGain(xpGained);
+      }
       if (levelUpInfo) sound.playLevelUp();
       // Score submission has already happened automatically when the
       // RESULTS screen first showed the final round (see submittedRef
