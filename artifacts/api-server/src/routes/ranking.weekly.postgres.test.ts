@@ -302,6 +302,29 @@ describe("guest weekly ranking against PostgreSQL", () => {
     );
     expect(historyAfterRetry.rows[0].count).toBe(1);
 
+    // The weekly public leaderboard and the guest's private position must
+    // immediately reflect the same accepted score written to game_history.
+    const weekly = await fetch(`${baseUrl}/api/ranking/weekly`);
+    expect(weekly.status).toBe(200);
+    const weeklyBody = await weekly.json() as {
+      players: Array<{ playerId: string; totalScore: number; gamesPlayed: number }>;
+    };
+    expect(weeklyBody.players.find((entry) => entry.playerId === guestId)).toMatchObject({
+      playerId: guestId,
+      totalScore: 40,
+      gamesPlayed: 1,
+    });
+
+    const weeklyMe = await fetch(`${baseUrl}/api/ranking/weekly/me`, {
+      headers: { "x-stop-token": "integration-test-token" },
+    });
+    expect(weeklyMe.status).toBe(200);
+    expect(await weeklyMe.json()).toMatchObject({
+      playerId: guestId,
+      totalScore: 40,
+      gamesPlayed: 1,
+    });
+
     // The global historical leaderboard reads player_scores, so verify the
     // guest created by this accepted submission is visible there as well.
     const historical = await fetch(`${baseUrl}/api/ranking/scores?limit=100`);
