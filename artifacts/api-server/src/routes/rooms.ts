@@ -2547,7 +2547,7 @@ const MAX_SSE_CLIENTS_PER_ROOM = 200;
 // POST /rooms/:roomCode/events-ticket — mint a narrowly scoped SSE credential.
 // EventSource cannot attach X-Stop-Token, so the long-lived session token must
 // never be placed in its URL. The returned ticket is room-bound and expires quickly.
-router.post("/:roomCode/events-ticket", async (req, res) => {
+router.post("/:roomCode/events-ticket", writeLimiter, async (req, res) => {
   const code = paramStr(req.params.roomCode).toUpperCase();
   const playerId = readPlayerIdPreferHeader(req);
   if (!playerId || !await verifyClaimedIdentity(req, playerId)) {
