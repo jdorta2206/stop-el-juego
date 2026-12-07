@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 const { mockWhere } = vi.hoisted(() => ({ mockWhere: vi.fn().mockResolvedValue([]) }));
@@ -60,6 +61,24 @@ describe("score voucher identity binding", () => {
     const verified = await sumVerifiedBasePersistent([token], 1, playerId);
     expect(verified.verified).toBe(1);
     expect(verified.collectionWords).toHaveLength(16);
+  });
+
+  it("rejects a correctly signed legacy voucher that has no player identity", async () => {
+    const secret = process.env.SESSION_SECRET!;
+    const exp = Date.now() + 60_000;
+    const jti = "legacy-proof-123";
+    const payload = `42.r.${exp}.${jti}.solo.0.`;
+    const signature = createHmac("sha256", secret).update(payload).digest("base64url");
+    const legacyVoucher = `${payload}${signature}`;
+
+    const result = await sumVerifiedBasePersistent(
+      [legacyVoucher],
+      1,
+      "guest_expected-owner",
+    );
+
+    expect(result.verified).toBe(0);
+    expect(result.voucherJtis).toEqual([]);
   });
 
   it("does not issue an unbound voucher when no signed player identity exists", () => {
