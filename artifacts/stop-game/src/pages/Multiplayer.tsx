@@ -113,7 +113,13 @@ export default function Multiplayer() {
     const controller = new AbortController();
     (async () => {
       try {
-        const r = await fetch(getApiUrl() + "/api/rooms/" + saved.code + "?viewerId=" + encodeURIComponent(player.id), {
+        // Refresh a guest credential before checking membership. An expired
+        // tab token otherwise makes the API return a sanitized room preview,
+        // which this client could mistake for a room the player has left.
+        const signedPlayerId = await ensureGuestSession(player);
+        if (controller.signal.aborted) return;
+        if (!signedPlayerId) return;
+        const r = await fetch(getApiUrl() + "/api/rooms/" + saved.code + "?viewerId=" + encodeURIComponent(signedPlayerId), {
           signal: controller.signal,
           credentials: "include",
           headers: authHeaders(),
@@ -123,7 +129,7 @@ export default function Multiplayer() {
         const room = await r.json() as { status?: string; players?: Array<{ playerId: string }> };
         if (controller.signal.aborted) return;
         if (room?.status === "finished") { clearActiveRoom(); return; }
-        const isMember = (room?.players ?? []).some(p => p.playerId === player.id);
+        const isMember = (room?.players ?? []).some(p => p.playerId === signedPlayerId);
         if (!isMember) { clearActiveRoom(); return; }
         setResumeCode(saved.code);
       } catch {
