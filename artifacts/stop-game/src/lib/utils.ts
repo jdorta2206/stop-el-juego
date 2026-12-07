@@ -25,11 +25,23 @@ export function getApiUrl(): string {
 export function getSessionToken(): string | null {
   if (typeof window === "undefined") return null;
   try {
-    return (
-      window.localStorage?.getItem("stop_session_token") ||
-      window.sessionStorage?.getItem("stop_session_token") ||
-      null
-    );
+    const rawProfile = window.localStorage?.getItem("stop_player_v2");
+    const storedProfile = rawProfile ? JSON.parse(rawProfile) as { id?: string; loginMethod?: string | null } : null;
+    // The active tab identity is deliberately separate from the shared profile:
+    // another tab may complete OAuth while this tab is finishing a guest round.
+    const tabPlayerId = window.sessionStorage?.getItem("stop_tab_player_id") || storedProfile?.id || null;
+    const isGuest = tabPlayerId?.startsWith("guest_") || (tabPlayerId === storedProfile?.id && storedProfile?.loginMethod === "guest");
+    const localToken = window.localStorage?.getItem("stop_session_token") || null;
+    const tabToken = window.sessionStorage?.getItem("stop_session_token") || null;
+    if (isGuest) {
+      return tabToken?.split(".")[0] === tabPlayerId ? tabToken : null;
+    }
+    if (tabPlayerId) {
+      if (tabToken?.split(".")[0] === tabPlayerId) return tabToken;
+      if (localToken?.split(".")[0] === tabPlayerId) return localToken;
+      return null;
+    }
+    return localToken || tabToken;
   } catch {
     return null;
   }

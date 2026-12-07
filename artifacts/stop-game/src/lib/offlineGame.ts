@@ -255,6 +255,13 @@ export type OutboxEntry = {
   id: string;
   payload: OutboxScorePayload;
   createdAt: number;
+  // A failed submission stays durable but is temporarily skipped so it
+  // cannot block later valid scores in the same player's queue.
+  retryAfter?: number;
+  // Retain scores whose proof expired or uses an unsupported legacy format.
+  // They must not be submitted to the authoritative ranking, but must not be
+  // silently deleted from the player's local recovery queue either.
+  recoveryRequired?: "voucher_expired_or_legacy";
 };
 
 function readOutbox(): OutboxEntry[] {
@@ -268,24 +275,93 @@ function readOutbox(): OutboxEntry[] {
   }
 }
 
-function writeOutbox(entries: OutboxEntry[]) {
+function writeOutbox(entries: OutboxEntry[]): boolean {
   try {
     if (entries.length === 0) localStorage.removeItem(OUTBOX_KEY);
     else localStorage.setItem(OUTBOX_KEY, JSON.stringify(entries));
+    return true;
   } catch {
     // Storage disabled / quota — nothing we can do; we'll just lose retries.
+    return false;
   }
 }
 
-export type OutboxLock = <T>(work: () => Promise<T>) => Promise<T>;
+function writeOutboxWithFence(db: IDBDatabase, owner: string, entries: OutboxEntry[]): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction("locks", "readwrite");
+    const request = tx.objectStore("locks").get("outbox");
+    let written = false;
+    request.onsuccess = () => {
+      const current = request.result as { owner?: string; expiresAt?: number } | undefined;
+      // Check ownership and write synchronously inside the same serialized IDB
+      // transaction as lease takeover, fencing out a suspended former owner.
+      if (current?.owner === owner && (current.expiresAt ?? 0) > Date.now()) {
+        written = writeOutbox(entries);
+      }
+    };
+    tx.oncomplete = () => resolve(written);
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("Score queue fence failed"));
+  });
+}
 
-const withOutboxLock: OutboxLock = async <T>(work: () => Promise<T>): Promise<T> => {
-  if (typeof navigator !== "undefined" && "locks" in navigator && navigator.locks?.request) {
-    return navigator.locks.request("stop-score-outbox", { mode: "exclusive" }, work);
+export type OutboxLock = <T>(work: (write: (entries: OutboxEntry[]) => Promise<boolean>) => Promise<T>) => Promise<T>;
+
+async function withIndexedDbOutboxLock<T>(work: () => Promise<T>): Promise<T> {
+  if (typeof indexedDB === "undefined") {
+    throw new Error("Cross-tab score queue locking is unavailable");
   }
-  // Single-tab fallback for older browsers. Modern supported clients use the
-  // cross-tab Web Locks API, which is the required path for shared storage.
-  return work();
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open("stop_score_outbox_lock_v1", 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("locks")) request.result.createObjectStore("locks");
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Could not open score queue lock"));
+    request.onblocked = () => reject(new Error("Score queue lock database is blocked"));
+  });
+  const owner = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const writeLock = (release = false): Promise<boolean> => new Promise((resolve, reject) => {
+    const tx = db.transaction("locks", "readwrite");
+    const store = tx.objectStore("locks");
+    const request = store.get("outbox");
+    let acquired = false;
+    request.onsuccess = () => {
+      const current = request.result as { owner?: string; expiresAt?: number } | undefined;
+      if (release) {
+        if (current?.owner === owner) store.delete("outbox");
+      } else if (!current || (current.expiresAt ?? 0) <= Date.now() || current.owner === owner) {
+        acquired = true;
+        store.put({ owner, expiresAt: Date.now() + 300_000 }, "outbox");
+      }
+    };
+    tx.oncomplete = () => resolve(acquired);
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error("Score queue lock transaction failed"));
+  });
+  const deadline = Date.now() + 15_000;
+  try {
+    while (!(await writeLock())) {
+      if (Date.now() >= deadline) throw new Error("Timed out waiting for score queue lock");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const renew = setInterval(() => { void writeLock().catch(() => {}); }, 30_000);
+    try {
+      return await work((entries) => writeOutboxWithFence(db, owner, entries));
+    } finally {
+      clearInterval(renew);
+      await writeLock(true);
+    }
+  } finally {
+    db.close();
+  }
+}
+
+const withOutboxLock: OutboxLock = async <T>(work: (write: (entries: OutboxEntry[]) => Promise<boolean>) => Promise<T>): Promise<T> => {
+  if (typeof navigator !== "undefined" && "locks" in navigator && navigator.locks?.request) {
+    return navigator.locks.request("stop-score-outbox", { mode: "exclusive" }, () => work(async (entries) => writeOutbox(entries)));
+  }
+  // IndexedDB readwrite transactions provide an atomic cross-tab fallback
+  // when Web Locks are unavailable; never perform an unlocked read-modify-write.
+  return withIndexedDbOutboxLock(work);
 }
 
 export async function enqueueScoreOutbox(payload: OutboxScorePayload): Promise<OutboxEntry> {
@@ -295,10 +371,10 @@ export async function enqueueScoreOutbox(payload: OutboxScorePayload): Promise<O
     payload: { ...payload, submissionId: payload.submissionId ?? id },
     createdAt: Date.now(),
   };
-  return withOutboxLock(async () => {
+  return withOutboxLock(async (write) => {
     const cur = readOutbox();
     cur.push(entry);
-    writeOutbox(cur);
+    if (!(await write(cur))) throw new Error("Could not persist score queue entry");
     return entry;
   });
 }
@@ -307,52 +383,84 @@ export function getScoreOutboxSize(): number {
   return readOutbox().length;
 }
 
-let flushing = false;
+export function getScoreOutboxPlayerIds(): string[] {
+  return Array.from(new Set(
+    readOutbox()
+      .map((entry) => entry.payload?.playerId)
+      .filter((playerId): playerId is string => typeof playerId === "string" && playerId.length > 0),
+  ));
+}
 
-export async function flushScoreOutbox(
+let flushQueue: Promise<void> = Promise.resolve();
+
+export function flushScoreOutbox(
   submit: (payload: OutboxScorePayload) => Promise<unknown>,
   currentPlayerId?: string,
-): Promise<{ flushed: number; remaining: number }> {
-  if (flushing) return { flushed: 0, remaining: readOutbox().length };
-  flushing = true;
-  try {
-    return await withOutboxLock(async () => {
-      let flushed = 0;
-      while (true) {
-        const cur = readOutbox();
-        if (cur.length === 0) break;
-        const nextIndex = currentPlayerId
-          ? cur.findIndex((entry) => entry.payload?.playerId === currentPlayerId)
-          : 0;
-        if (nextIndex < 0) break;
-        const next = cur[nextIndex];
-        // Entries created by the old offline flow may contain no server voucher.
-        // They are no longer eligible for authoritative ranking; discard them
-        // locally instead of retrying an unprovable score forever.
-        if (!Array.isArray(next.payload?.scoreTokens) || next.payload.scoreTokens.length === 0) {
-          writeOutbox(cur.filter((entry) => entry.id !== next.id));
-          continue;
-        }
-        try {
-          // Keep the entry durable until the server acknowledges the POST.
-          // Removing it before the await could permanently lose the score if
-          // the tab/WebView crashes between localStorage.remove and the request.
-          await submit({ ...next.payload, submissionId: next.payload.submissionId ?? next.id });
-          const after = readOutbox();
-          // Remove exactly the entry that was acknowledged. If another writer
-          // changed the queue, preserve every other entry rather than replacing
-          // the whole array with a stale snapshot.
-          writeOutbox(after.filter((entry) => entry.id !== next.id));
-          flushed++;
-        } catch {
-          // Leave the entry in place for the next online retry. Keeping it
-          // durable also makes process/tab crashes safe during the await.
-          break;
-        }
+): Promise<{ flushed: number; remaining: number; recoveryRequired: number }> {
+  // Serialize all same-tab requests instead of dropping a second player's
+  // flush while the first player's network submission is still in flight.
+  const run = () => withOutboxLock(async (write) => {
+    let flushed = 0;
+    while (true) {
+      const cur = readOutbox();
+      if (cur.length === 0) break;
+      const now = Date.now();
+      const nextIndex = cur.findIndex((entry) =>
+        !entry.recoveryRequired &&
+        (!currentPlayerId || entry.payload?.playerId === currentPlayerId) &&
+        (!Number.isFinite(entry.retryAfter) || (entry.retryAfter ?? 0) <= now),
+      );
+      if (nextIndex < 0) break;
+      const next = cur[nextIndex];
+      // Only a complete set of current, identity-bound vouchers can authorize
+      // an outbox score. Never submit a partial set: doing so could silently
+      // lower the score. Preserve expired/legacy entries for explicit recovery.
+      const scoreTokens = next.payload?.scoreTokens;
+      const allTokensCurrent = Array.isArray(scoreTokens) &&
+        scoreTokens.length > 0 &&
+        scoreTokens.every((token) => {
+          if (typeof token !== "string") return false;
+          const parts = token.split(".");
+          const expiresAt = Number(parts[2]);
+          return parts.length === 9 && Number.isSafeInteger(expiresAt) && expiresAt > Date.now();
+        });
+      if (!allTokensCurrent) {
+        const deferred = cur.map((entry) =>
+          entry.id === next.id
+            ? { ...entry, recoveryRequired: "voucher_expired_or_legacy" as const }
+            : entry,
+        );
+        if (!(await write(deferred))) break;
+        continue;
       }
-      return { flushed, remaining: readOutbox().length };
-    });
-  } finally {
-    flushing = false;
-  }
+      const validScoreTokens = scoreTokens as string[];
+      try {
+        // Keep the entry durable until the server acknowledges the POST.
+        await submit({ ...next.payload, scoreTokens: validScoreTokens, submissionId: next.payload.submissionId ?? next.id });
+        const after = readOutbox();
+        if (!(await write(after.filter((entry) => entry.id !== next.id)))) break;
+        flushed++;
+      } catch {
+        // Preserve the failed score, but defer its next attempt. This lets
+        // later queued scores proceed instead of letting one rejected or
+        // temporarily failing voucher block the entire player's outbox.
+        const after = readOutbox();
+        const retryAt = Date.now() + 60_000;
+        const deferred = after.map((entry) =>
+          entry.id === next.id ? { ...entry, retryAfter: retryAt } : entry,
+        );
+        if (!(await write(deferred))) break;
+        continue;
+      }
+    }
+    const remainingEntries = readOutbox();
+    const recoveryRequired = remainingEntries.filter((entry) =>
+      entry.recoveryRequired === "voucher_expired_or_legacy" &&
+      (!currentPlayerId || entry.payload?.playerId === currentPlayerId),
+    ).length;
+    return { flushed, remaining: remainingEntries.length, recoveryRequired };
+  });
+  const result = flushQueue.then(run, run);
+  flushQueue = result.then(() => undefined, () => undefined);
+  return result;
 }

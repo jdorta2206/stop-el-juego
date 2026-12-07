@@ -6,11 +6,11 @@ import { Toaster } from "@/components/ui/toaster";
 import { SplashScreen } from "@/components/SplashScreen";
 import { PlayUpdateBanner } from "@/components/PlayUpdateBanner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { usePlayer } from "@/hooks/use-player";
+import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { claimStripePack } from "@/lib/worldCupPack";
 import { notifyPlayGamesStartupReady } from "@/lib/twaPlayGamesBridge";
-import { flushScoreOutbox } from "@/lib/offlineGame";
-import { getApiUrl, authHeaders } from "@/lib/utils";
+import { flushScoreOutbox, getScoreOutboxPlayerIds } from "@/lib/offlineGame";
+import { getApiUrl, getSessionToken } from "@/lib/utils";
 import Home from "@/pages/Home";
 import SoloGame from "@/pages/SoloGame";
 import Multiplayer from "@/pages/Multiplayer";
@@ -210,24 +210,79 @@ function ScoreOutboxHandler() {
   const { player } = usePlayer();
 
   useEffect(() => {
-    const tryFlush = () => {
-      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    let cancelled = false;
+    let flushing = false;
+    const tryFlush = async () => {
+      if (flushing || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
       if (!player?.id) return;
-      void flushScoreOutbox(async (payload) => {
-        const response = await fetch(getApiUrl() + "/api/ranking/scores", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...authHeaders() },
-          credentials: "include",
-          body: JSON.stringify(payload),
-        });
-        if (!response.ok) throw new Error("score-sync-" + response.status);
-        return response.json();
-      }, player.id);
-    };
+      flushing = true;
+      try {
+        // The outbox is partitioned by the identity of this tab, not by the
+        // shared localStorage profile another tab may have changed via OAuth.
+        let tabPlayerId = player.id;
+        try { tabPlayerId = sessionStorage.getItem("stop_tab_player_id") || tabPlayerId; } catch {}
+        const tabProfile = {
+          id: tabPlayerId,
+          loginMethod: tabPlayerId.startsWith("guest_") ? "guest" : player.loginMethod,
+        };
+        const signedPlayerId = await ensureGuestSession(tabProfile);
+        if (cancelled || !signedPlayerId) return;
+        const sessionToken = getSessionToken();
+        if (!sessionToken || sessionToken.split(".")[0] !== signedPlayerId) return;
+        await flushScoreOutbox(async (payload) => {
+          const response = await fetch(getApiUrl() + "/api/ranking/scores", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-stop-token": sessionToken },
+            credentials: "include",
+            body: JSON.stringify(payload),
+          });
+          if (!response.ok) throw new Error("score-sync-" + response.status);
+          return response.json();
+        }, signedPlayerId);
 
-    tryFlush();
-    window.addEventListener("online", tryFlush);
-    return () => window.removeEventListener("online", tryFlush);
+        // A same-tab OAuth handoff can change the active identity while an
+        // earlier guest score is waiting offline. Flush that queue only with
+        // the guest token explicitly preserved for that exact identity.
+        let queuedPlayerIds = getScoreOutboxPlayerIds();
+        for (const queuedPlayerId of queuedPlayerIds) {
+          if (!queuedPlayerId.startsWith("guest_") || queuedPlayerId === signedPlayerId) continue;
+          let guestToken: string | null = null;
+          try {
+            guestToken = sessionStorage.getItem(`stop_guest_session_token_v1:${queuedPlayerId}`);
+          } catch {}
+          const parts = guestToken?.split(".") ?? [];
+          const expiresAt = Number(parts[1]);
+          if (parts.length !== 3 || parts[0] !== queuedPlayerId || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()) {
+            continue;
+          }
+          await flushScoreOutbox(async (payload) => {
+            const response = await fetch(getApiUrl() + "/api/ranking/scores", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", "x-stop-token": guestToken! },
+              credentials: "include",
+              body: JSON.stringify(payload),
+            });
+            if (!response.ok) throw new Error("score-sync-" + response.status);
+            return response.json();
+          }, queuedPlayerId);
+          queuedPlayerIds = getScoreOutboxPlayerIds();
+          if (!queuedPlayerIds.includes(queuedPlayerId)) {
+            try { sessionStorage.removeItem(`stop_guest_session_token_v1:${queuedPlayerId}`); } catch {}
+          }
+        }
+      } finally {
+        flushing = false;
+      }
+    };
+    const retry = () => { void tryFlush().catch(() => {}); };
+    retry();
+    window.addEventListener("online", retry);
+    window.addEventListener("stop:guest-session-ready", retry);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("online", retry);
+      window.removeEventListener("stop:guest-session-ready", retry);
+    };
   }, [player?.id]);
 
   return null;

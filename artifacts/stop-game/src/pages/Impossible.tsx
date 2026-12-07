@@ -4,8 +4,8 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Layout } from "@/components/Layout";
 import { ArrowLeft, Flame, Share2, Clock, Trophy, X as XIcon, Skull } from "lucide-react";
 import { useT } from "@/i18n/useT";
-import { usePlayer } from "@/hooks/use-player";
-import { getApiUrl, shareText, publicLink } from "@/lib/utils";
+import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
+import { getApiUrl, shareText, publicLink, authHeaders } from "@/lib/utils";
 import { recordExternalStat } from "@/hooks/useAchievements";
 
 const API = getApiUrl();
@@ -39,7 +39,8 @@ export default function Impossible() {
   const startedAt = useRef<number>(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Load combo + my prior attempt.
+  // Load today's challenge and establish the same signed identity used by
+  // other guest-owned endpoints before looking up this player's attempt.
   useEffect(() => {
     let stop = false;
     fetch(`${API}/api/impossible?language=${lang}`, { headers: { "X-Stop-Timezone": getPlayerTimeZone() } })
@@ -47,14 +48,19 @@ export default function Impossible() {
       .then(d => { if (!stop) setCombo(d); })
       .catch(() => {});
     if (player?.id) {
-      fetch(`${API}/api/impossible/me/${encodeURIComponent(player.id)}?language=${lang}`, { headers: { "X-Stop-Timezone": getPlayerTimeZone() } })
-        .then(r => r.json())
-        .then((d: Result) => {
-          if (stop || !d.played || !d.result) return;
-          setMyAttempt(d.result);
-          setPhase("done");
-        })
-        .catch(() => {});
+      void (async () => {
+        const signedPlayerId = await ensureGuestSession(player);
+        if (stop || !signedPlayerId) return;
+        const response = await fetch(`${API}/api/impossible/me/${encodeURIComponent(signedPlayerId)}?language=${lang}`, {
+          credentials: "include",
+          headers: { "X-Stop-Timezone": getPlayerTimeZone(), ...authHeaders() },
+        });
+        if (!response.ok) return;
+        const d = await response.json() as Result;
+        if (stop || !d.played || !d.result) return;
+        setMyAttempt(d.result);
+        setPhase("done");
+      })().catch(() => {});
     }
     return () => { stop = true; };
   }, [lang, player?.id]);
@@ -86,11 +92,14 @@ export default function Impossible() {
     setPhase("submitting");
     const timeMs = Math.min(ROUND_MS, Date.now() - startedAt.current);
     try {
+      const signedPlayerId = await ensureGuestSession(player);
+      if (!signedPlayerId) throw new Error("Guest session unavailable");
       const r = await fetch(`${API}/api/impossible/submit`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Stop-Timezone": getPlayerTimeZone() },
+        credentials: "include",
+        headers: { "Content-Type": "application/json", "X-Stop-Timezone": getPlayerTimeZone(), ...authHeaders() },
         body: JSON.stringify({
-          playerId: player.id,
+          playerId: signedPlayerId,
           playerName: player.name,
           language: lang,
           word: w,
@@ -98,6 +107,7 @@ export default function Impossible() {
           surrendered,
         }),
       });
+      if (!r.ok) throw new Error("Impossible submission failed");
       const data = await r.json();
       if (data.alreadyPlayed && data.result) {
         setMyAttempt(data.result);

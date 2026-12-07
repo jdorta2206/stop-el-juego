@@ -15,11 +15,12 @@ async function oauthFetch(input: RequestInfo | URL, init?: RequestInit): Promise
 import type { Request, Response } from "express";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
-import { issuePlayerToken, clearPlayerToken, PLAYER_TOKEN_BRIDGE_KEY, readPlayerId, isLoggedInId } from "../lib/playerAuth";
+import { issuePlayerToken, clearPlayerToken, PLAYER_TOKEN_BRIDGE_KEY, readPlayerId, readPlayerIdPreferHeader, isLoggedInId, deriveGuestPlayerId } from "../lib/playerAuth";
 import { db, playerScoresTable } from "@workspace/db";
 import { eq, sql } from "drizzle-orm";
 import { revokePlayerId, markPlayerRevoked, isPlayerRevoked } from "../lib/playerRevocation";
 import { withPlayerBillingLock } from "../stripeStorage";
+import { guestSessionLimiter } from "../middlewares/rateLimit";
 
 const router = Router();
 
@@ -931,6 +932,33 @@ router.get("/tiktok/callback", async (req: Request, res: Response) => {
     console.error("TikTok OAuth error:", err);
     res.redirect(`${APP_ORIGIN}/?auth_error=tiktok_failed`);
   }
+});
+
+// ── Guest session — mint an unguessable server-owned guest identity ────────────
+// The client cannot choose an ID here. A valid existing guest token may renew
+// only its own identity; otherwise a fresh UUID is generated on the server.
+router.post("/guest-session", guestSessionLimiter, (req: Request, res: Response) => {
+  const explicitToken = req.header("x-stop-token");
+  const existingId = explicitToken ? readPlayerIdPreferHeader(req) : null;
+  // An expired/rotated guest token is recoverable from the device key.
+  // An explicitly valid OAuth token is never converted into a guest session.
+  if (existingId && isLoggedInId(existingId)) {
+    return res.status(403).json({ error: "OAuth session cannot become a guest" });
+  }
+  // Tabs sharing the same device-held secret converge on one identity.
+  // A caller cannot mint a session for an arbitrary public guest UUID.
+  const guestKey = typeof req.body?.guestKey === "string" ? req.body.guestKey : "";
+  const derivedGuestId = existingId ? null : deriveGuestPlayerId(guestKey);
+  if (!existingId && !derivedGuestId) {
+    return res.status(400).json({ error: "Invalid guest session key" });
+  }
+  const guestId = existingId ?? derivedGuestId!;
+  // Guest credentials are returned to the client for X-Stop-Token use.
+  // Do not set the shared HttpOnly cookie here: a delayed guest response must
+  // never overwrite a newer OAuth cookie established in the meantime.
+  const token = issuePlayerToken(res, guestId, false);
+  if (!token) return res.status(503).json({ error: "Guest sessions unavailable" });
+  return res.json({ id: guestId, loginMethod: "guest", token });
 });
 
 // ── /me — silent session restore ───────────────────────────────────────────────

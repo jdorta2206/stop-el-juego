@@ -8,12 +8,12 @@ import confetti from "canvas-confetti";
 import { Layout } from "@/components/Layout";
 import { Button, Card, Input, Progress } from "@/components/ui";
 import { Roulette } from "@/components/Roulette";
-import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders } from "@/lib/utils";
+import { getCategories, getAlphabet, getCurrentLang, getApiUrl, authHeaders, getSessionToken } from "@/lib/utils";
 import { ensureOfflineBundle, validateRoundOffline, getAiWordOffline, getCachedOfflineBundle, enqueueScoreOutbox, flushScoreOutbox } from "@/lib/offlineGame";
 import { getSelectedPackId, getPackCategories, getSafePackId, getPackById } from "@/data/categoryPacks";
 import { useCustomPacks } from "@/lib/useCustomPacks";
-import { useValidateRound, useSubmitScore, type CategoryResult, type ValidateRoundResponse } from "@workspace/api-client-react";
-import { usePlayer } from "@/hooks/use-player";
+import { validateRound, submitScore, useSubmitScore, type CategoryResult, type ValidateRoundResponse } from "@workspace/api-client-react";
+import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { motion, AnimatePresence } from "framer-motion";
 import { RewardedAd, BannerAd } from "@/components/AdSystem";
 import { isGameTimerPaused, resumeGameTimer } from "@/lib/timerPauseGuard";
@@ -111,6 +111,8 @@ function getTodayStr(): string {
 
 export default function SoloGame() {
   const { player, showAuth } = usePlayer();
+  const guestSessionPlayerIdRef = useRef<string | null>(null);
+  const guestSessionProfileIdRef = useRef<string | null>(null);
   const { isPremium, loading: premiumLoading, error: premiumError } = usePremium(player?.id);
   // Fail closed consistently across Solo, Home and Rooms: if Premium cannot be
   // verified, do not show rewarded or interstitial ads until the status is known.
@@ -343,12 +345,30 @@ export default function SoloGame() {
   // y cada vez que el navegador anuncie que vuelve la red.
   useEffect(() => {
     let cancelled = false;
-    const tryFlush = () => {
-      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    let flushing = false;
+    const tryFlush = async () => {
+      if (flushing || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
       if (!player?.id) return;
-      flushScoreOutbox((payload) => submitScoreMutation.mutateAsync({ data: payload }), player.id)
-        .then((res) => {
-          if (cancelled || res.flushed <= 0) return;
+      flushing = true;
+      try {
+        // Use this tab's identity, not the shared profile which another tab
+        // may have changed through OAuth while this guest tab was offline.
+        let tabPlayerId = player.id;
+        try { tabPlayerId = sessionStorage.getItem("stop_tab_player_id") || tabPlayerId; } catch {}
+        const tabProfile = {
+          id: tabPlayerId,
+          loginMethod: tabPlayerId.startsWith("guest_") ? "guest" : player.loginMethod,
+        };
+        const signedPlayerId = await ensureGuestSession(tabProfile);
+        if (cancelled || !signedPlayerId) return;
+        const sessionToken = getSessionToken();
+        if (!sessionToken || sessionToken.split(".")[0] !== signedPlayerId) return;
+        const res = await flushScoreOutbox(
+          (payload) => submitScore(payload, { headers: { "x-stop-token": sessionToken } }),
+          signedPlayerId,
+        );
+        if (cancelled) return;
+        if (res.flushed > 0) {
           queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
           const n = res.flushed;
           const msg =
@@ -357,17 +377,38 @@ export default function SoloGame() {
             lang === "fr" ? `${n} score${n > 1 ? "s" : ""} en attente synchronisé${n > 1 ? "s" : ""} !` :
             `¡${n} puntuación${n > 1 ? "es" : ""} pendiente${n > 1 ? "s" : ""} sincronizada${n > 1 ? "s" : ""}!`;
           toast({ title: "🛰️ " + msg });
-        })
-        .catch(() => { /* swallowed: flush itself never throws on item failure */ });
+        }
+        if (res.recoveryRequired > 0) {
+          let alreadyNotified = false;
+          try {
+            const noticeKey = `stop_outbox_recovery_notice:${signedPlayerId}`;
+            alreadyNotified = sessionStorage.getItem(noticeKey) === "1";
+            if (!alreadyNotified) sessionStorage.setItem(noticeKey, "1");
+          } catch {}
+          if (!alreadyNotified) {
+            const recoveryMsg =
+              lang === "en" ? `${res.recoveryRequired} offline score${res.recoveryRequired > 1 ? "s need" : " needs"} recovery. Kept on this device, but expired proof cannot qualify for the ranking.` :
+              lang === "pt" ? `${res.recoveryRequired} pontuação(ões) offline precisa(m) de recuperação. Ficaram guardadas neste dispositivo, mas comprovantes expirados não permitem entrar no ranking.` :
+              lang === "fr" ? `${res.recoveryRequired} score(s) hors ligne à récupérer. Conservé(s) sur cet appareil, mais une preuve expirée ne permet pas le classement.` :
+              `${res.recoveryRequired} puntuación(es) sin conexión necesita(n) recuperación. Se conserva(n) en este dispositivo, pero un comprobante caducado impide incluirla(s) en el ranking.`;
+            toast({ title: "⚠️ " + recoveryMsg });
+          }
+        }
+      } finally {
+        flushing = false;
+      }
     };
-    tryFlush();
-    window.addEventListener("online", tryFlush);
+    const handleRetry = () => { void tryFlush().catch(() => {}); };
+    void tryFlush().catch(() => {});
+    window.addEventListener("online", handleRetry);
+    window.addEventListener("stop:guest-session-ready", handleRetry);
     return () => {
       cancelled = true;
-      window.removeEventListener("online", tryFlush);
+      window.removeEventListener("online", handleRetry);
+      window.removeEventListener("stop:guest-session-ready", handleRetry);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [player?.id]);
 
   // Keep refs in sync with state so handleStop never reads stale closure values
   useEffect(() => { responsesRef.current = responses; }, [responses]);
@@ -460,17 +501,15 @@ export default function SoloGame() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [customPacksLoading]);
 
-  const validateMutation = useValidateRound({
-    request: {
-      headers: {
-        "X-Stop-Game-Mode": isDailyMode ? "daily" : "solo",
-        "X-Stop-Timezone": (() => {
-          try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
-        })(),
-      },
+  const submitScoreMutation = useSubmitScore({
+    mutation: {
+      // The caller captures the token together with the playerId. Never read
+      // the session a second time after building a guest-bound score payload.
+      mutationFn: ({ data, sessionToken }: any) => submitScore(data, {
+        headers: sessionToken ? { "x-stop-token": sessionToken } : {},
+      }),
     },
   });
-  const submitScoreMutation = useSubmitScore();
   const queryClient = useQueryClient();
   const timerRef = useRef<NodeJS.Timeout>(null);
   const stopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -489,6 +528,9 @@ export default function SoloGame() {
   // the game and hand them back on submit so the server can clamp a fabricated
   // total. Reset per new game (where totalScore resets to 0), not per round.
   const scoreTokensRef = useRef<string[]>([]);
+  // Bind every voucher in one logical game to the exact credential used for
+  // validation. OAuth handoff in another render must not swap the final submit.
+  const gameVoucherSessionRef = useRef<{ playerId: string; token: string } | null>(null);
   // Independent proof for the global leaderboard when the daily proof is consumed.
   const rankingScoreTokensRef = useRef<string[]>([]);
   // Stable idempotency key for the logical game score. It survives all round
@@ -575,6 +617,7 @@ export default function SoloGame() {
     if (newGame) {
       scoreTokensRef.current = [];
       rankingScoreTokensRef.current = [];
+      gameVoucherSessionRef.current = null;
     }
     if (halloweenScareTimerRef.current) clearTimeout(halloweenScareTimerRef.current);
     if (halloweenAnswerScareTimerRef.current) clearTimeout(halloweenAnswerScareTimerRef.current);
@@ -805,27 +848,53 @@ export default function SoloGame() {
 
     let apiData: ValidateRoundResponse | null = null;
     try {
+      // Ensure the server has signed this guest identity before it issues
+      // round vouchers; on failure the game still falls back to offline play.
+      if (!gameVoucherSessionRef.current) {
+        if (!player) throw new Error("player-session-unavailable");
+        const signedPlayerId = await ensureGuestSession(player);
+        if (!signedPlayerId) throw new Error("guest-session-unavailable");
+        const signedToken = getSessionToken();
+        if (!signedToken || signedToken.split(".")[0] !== signedPlayerId) {
+          throw new Error("guest-session-token-mismatch");
+        }
+        gameVoucherSessionRef.current = { playerId: signedPlayerId, token: signedToken };
+        guestSessionPlayerIdRef.current = signedPlayerId;
+        guestSessionProfileIdRef.current = player.id;
+      }
+      const roundSession = gameVoucherSessionRef.current;
       // ⏱️ Timeout duro de 25s: si la IA del backend se cuelga con
       // respuestas inválidas / palabras inventadas, NO dejamos al usuario
       // atascado en "EL JUICIO". Disparamos el fallback offline / RESULTS.
       const TIMEOUT_MS = 25000;
       apiData = await Promise.race([
-        validateMutation.mutateAsync({
-          data: {
-            letter,
-            language: getCurrentLang() as import("@workspace/api-client-react").ValidateRoundRequestLanguage,
-            playerName: player?.name,
-            playerResponses: formattedResponses,
-          }
+        validateRound({
+          letter,
+          language: getCurrentLang() as import("@workspace/api-client-react").ValidateRoundRequestLanguage,
+          playerName: player?.name,
+          playerResponses: formattedResponses,
+        }, {
+          headers: {
+            "X-Stop-Game-Mode": isDailyMode ? "daily" : "solo",
+            "X-Stop-Timezone": (() => {
+              try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; }
+            })(),
+            "x-stop-token": roundSession.token,
+          },
         }),
         new Promise<ValidateRoundResponse>((_, reject) =>
           setTimeout(() => reject(new Error("validate-timeout")), TIMEOUT_MS)
         ),
       ]);
-    } catch {
-      // 📡 Sin conexión O timeout del servidor: validamos localmente con el
-      // diccionario cacheado. Si nunca se descargó el bundle, apiData seguirá
-      // null y caemos al fallback de cero puntos más abajo.
+    } catch (validationError: unknown) {
+      // Keep the game playable with the cached dictionary, but never label a
+      // server/session failure as a real offline connection.
+      const actuallyOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+      const httpStatus =
+        validationError && typeof validationError === "object" &&
+        "status" in validationError && typeof validationError.status === "number"
+          ? validationError.status
+          : null;
       const local = validateRoundOffline({
         letter,
         language: getCurrentLang(),
@@ -833,7 +902,24 @@ export default function SoloGame() {
       });
       if (local) {
         apiData = local;
-        setIsOffline(true);
+        setIsOffline(actuallyOffline);
+      }
+      if (!actuallyOffline) {
+        const title =
+          lang === "en" ? "Round not verified by the server" :
+          lang === "pt" ? "Ronda não verificada pelo servidor" :
+          lang === "fr" ? "Manche non vérifiée par le serveur" :
+          "Ronda no verificada por el servidor";
+        const description = httpStatus === 401
+          ? (lang === "en" ? "Your session was rejected. This round is local and won't count in the official ranking." :
+             lang === "pt" ? "A tua sessão foi rejeitada. Esta ronda é local e não contará no ranking oficial." :
+             lang === "fr" ? "Ta session a été refusée. Cette manche est locale et ne comptera pas au classement officiel." :
+             "El servidor ha rechazado tu sesión. Esta ronda queda en local y no contará en el ranking oficial.")
+          : (lang === "en" ? "The server could not validate this round. Your local result won't count in the official ranking." :
+             lang === "pt" ? "O servidor não conseguiu validar esta ronda. O resultado local não contará no ranking oficial." :
+             lang === "fr" ? "Le serveur n'a pas pu valider cette manche. Le résultat local ne comptera pas au classement officiel." :
+             "El servidor no ha podido validar esta ronda. El resultado local no contará en el ranking oficial.");
+        toast({ title, description });
       }
     }
 
@@ -1190,7 +1276,7 @@ export default function SoloGame() {
   }, [gameState, results]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const submitToLeaderboard = (finalScore: number, finalAiScore: number, opts?: { bonus?: boolean }) => {
-    if (!player || player.loginMethod === "guest") return;
+    if (!player) return;
     if (finalScore <= 0) return;
     const isBonus = opts?.bonus === true;
     const leaderboardScoreTokens = isDailyMode ? rankingScoreTokensRef.current : scoreTokensRef.current;
@@ -1204,10 +1290,19 @@ export default function SoloGame() {
       return;
     }
     const won = finalScore > finalAiScore;
+    // Capture one credential and derive the payload identity from that exact
+    // token. An OAuth handoff between payload construction and fetch cannot
+    // silently swap the request identity.
+    const sessionToken = gameVoucherSessionRef.current?.token ?? getSessionToken();
+    const tokenPlayerId = gameVoucherSessionRef.current?.playerId ?? sessionToken?.split(".")[0] ?? null;
+    const submittedPlayerId = tokenPlayerId ||
+      (player.loginMethod === "guest" && guestSessionProfileIdRef.current === player.id ? guestSessionPlayerIdRef.current : null) ||
+      player.id;
     submitScoreMutation.mutate({
+      sessionToken,
       data: {
         submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
-        playerId: player.id,
+        playerId: submittedPlayerId,
         playerName: player.name,
         avatarColor: player.avatarColor,
         score: finalScore,
@@ -1217,7 +1312,7 @@ export default function SoloGame() {
         bonus: isBonus,
         scoreTokens: leaderboardScoreTokens,
       }
-    }, {
+    } as any, {
       onSuccess: (response: any) => {
         queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
         // The server updates the streak on score submit; refresh the calendar
@@ -1262,7 +1357,7 @@ export default function SoloGame() {
           if (hasServerProof) {
             await enqueueScoreOutbox({
               submissionId: `${gameSubmissionIdRef.current ?? createSubmissionId()}${isBonus ? ":bonus" : ""}`,
-              playerId: player.id,
+              playerId: submittedPlayerId,
               playerName: player.name,
               avatarColor: player.avatarColor,
               score: finalScore,
@@ -1306,19 +1401,25 @@ export default function SoloGame() {
   const submittedRef = useRef(false);
 
   const submitDailyResult = (finalScore: number) => {
-    // Guests have no server daily result, so local storage is their completion
-    // record. Logged-in players are marked locally only after the server
-    // confirms the score was accepted.
-    if (!player || player.loginMethod === "guest") {
-      localStorage.setItem(`stop_daily_${getTodayStr()}_${getCurrentLang()}_${player?.id || "guest"}`, String(finalScore));
+    // Use the exact tab identity/token that received the round vouchers. The
+    // shared profile or cookie may have changed while this game was in progress.
+    const roundSession = gameVoucherSessionRef.current;
+    const submissionPlayerId = roundSession?.playerId ?? player?.id;
+    if (!submissionPlayerId) return;
+    // Offline guest rounds have no server voucher and cannot enter the official
+    // ranking. Preserve the local completion marker without claiming a server save.
+    if (player?.loginMethod === "guest" && (!roundSession?.token || scoreTokensRef.current.length === 0)) {
+      localStorage.setItem(`stop_daily_${getTodayStr()}_${getCurrentLang()}_${submissionPlayerId}`, String(finalScore));
       return;
     }
+    const signedHeaders = roundSession?.token ? { "x-stop-token": roundSession.token } : authHeaders();
+    // Guests and registered players both submit their signed score proof.
     fetch(`${getApiUrl()}/api/daily/submit`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders(), "X-Stop-Timezone": (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } })() },
+      headers: { "Content-Type": "application/json", ...signedHeaders, "X-Stop-Timezone": (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } })() },
       credentials: "include",
       body: JSON.stringify({
-        playerId: player.id,
+        playerId: submissionPlayerId,
         playerName: player.name,
         avatarColor: player.avatarColor,
         score: finalScore,
@@ -1329,7 +1430,11 @@ export default function SoloGame() {
     })
       .then((response) => {
         if (!response.ok) throw new Error(`daily-submit-${response.status}`);
-        localStorage.setItem(`stop_daily_${getTodayStr()}`, String(finalScore));
+        if (player.loginMethod === "guest") {
+          localStorage.setItem(`stop_daily_${getTodayStr()}_${getCurrentLang()}_${submissionPlayerId}`, String(finalScore));
+        } else {
+          localStorage.setItem(`stop_daily_${getTodayStr()}`, String(finalScore));
+        }
       })
       .catch(() => {
         // Never mark a logged-in daily as completed locally when the server
@@ -3015,11 +3120,8 @@ export default function SoloGame() {
                 );
               })()}
 
-              {/* Guest prompt: score not saved → convert to a logged-in account
-                  so the player appears in the weekly/global ranking. Guests are
-                  never written to the leaderboard server-side, so this is the
-                  only path to get them counted. */}
-              {round >= maxRounds && (!player || player.loginMethod === "guest") && (
+              {/* A player without a local profile must create one before a score can be saved. */}
+              {round >= maxRounds && !player && (
                 <motion.div
                   initial={{ opacity: 0, y: 8, scale: 0.97 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
