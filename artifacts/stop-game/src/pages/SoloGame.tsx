@@ -1383,15 +1383,19 @@ export default function SoloGame() {
   const submittedRef = useRef(false);
 
   const submitDailyResult = (finalScore: number) => {
-    if (!player?.id) return;
+    // Use the exact tab identity/token that received the round vouchers. The
+    // shared profile or cookie may have changed while this game was in progress.
+    const roundSession = gameVoucherSessionRef.current;
+    const submissionPlayerId = roundSession?.playerId ?? player?.id;
+    if (!submissionPlayerId) return;
+    const signedHeaders = roundSession?.token ? { "x-stop-token": roundSession.token } : authHeaders();
     // Guests and registered players both submit their signed score proof.
-    // The API authenticates the explicit per-tab token before the shared cookie.
     fetch(`${getApiUrl()}/api/daily/submit`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders(), "X-Stop-Timezone": (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } })() },
+      headers: { "Content-Type": "application/json", ...signedHeaders, "X-Stop-Timezone": (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } })() },
       credentials: "include",
       body: JSON.stringify({
-        playerId: player.id,
+        playerId: submissionPlayerId,
         playerName: player.name,
         avatarColor: player.avatarColor,
         score: finalScore,
@@ -1403,7 +1407,7 @@ export default function SoloGame() {
       .then((response) => {
         if (!response.ok) throw new Error(`daily-submit-${response.status}`);
         if (player.loginMethod === "guest") {
-          localStorage.setItem(`stop_daily_${getTodayStr()}_${getCurrentLang()}_${player.id}`, String(finalScore));
+          localStorage.setItem(`stop_daily_${getTodayStr()}_${getCurrentLang()}_${submissionPlayerId}`, String(finalScore));
         } else {
           localStorage.setItem(`stop_daily_${getTodayStr()}`, String(finalScore));
         }
