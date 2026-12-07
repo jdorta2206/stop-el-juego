@@ -213,7 +213,7 @@ router.get("/weekly", async (req, res) => {
       RANK() OVER (ORDER BY SUM(gh.score) DESC) AS "rank"
     FROM game_history gh
     LEFT JOIN player_scores ps ON gh.player_id = ps.player_id
-    WHERE gh.created_at >= (date_trunc('week', NOW() AT TIME ZONE 'UTC')
+    WHERE gh.created_at >= date_trunc('week', NOW() AT TIME ZONE 'UTC')
     GROUP BY gh.player_id, ps.player_name, ps.avatar_color, ps.profile_picture, ps.equipped_avatar, ps.equipped_frame, ps.equipped_title, ps.current_streak, ps.is_premium, ps.achievements_json
     ORDER BY SUM(gh.score) DESC, gh.player_id ASC
     LIMIT 100
@@ -257,7 +257,7 @@ router.get("/weekly/me", requirePlayerIdentityPreferHeader, async (req: AuthedRe
       SELECT player_id, SUM(score) AS total_score, COUNT(*) AS games_played,
              SUM(CASE WHEN won THEN 1 ELSE 0 END) AS wins
       FROM game_history
-      WHERE created_at >= (date_trunc('week', NOW() AT TIME ZONE 'UTC')
+      WHERE created_at >= date_trunc('week', NOW() AT TIME ZONE 'UTC')
       GROUP BY player_id
     )
     SELECT ps.player_id AS "playerId", p.player_name AS "playerName",
@@ -302,7 +302,7 @@ router.get("/monthly", async (_req, res) => {
       RANK() OVER (ORDER BY SUM(gh.score) DESC) AS "rank"
     FROM game_history gh
     LEFT JOIN player_scores ps ON gh.player_id = ps.player_id
-    WHERE gh.created_at >= (date_trunc('month', NOW() AT TIME ZONE 'UTC')
+    WHERE gh.created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')
     GROUP BY gh.player_id, ps.player_name, ps.avatar_color, ps.profile_picture, ps.equipped_frame, ps.equipped_avatar, ps.equipped_title, ps.current_streak, ps.is_premium, ps.achievements_json
     ORDER BY SUM(gh.score) DESC
     LIMIT 100
@@ -338,7 +338,7 @@ router.get("/monthly/me", requirePlayerIdentityPreferHeader, async (req: AuthedR
       SELECT player_id, SUM(score) AS total_score, COUNT(*) AS games_played,
              SUM(CASE WHEN won THEN 1 ELSE 0 END) AS wins
       FROM game_history
-      WHERE created_at >= (date_trunc('month', NOW() AT TIME ZONE 'UTC')
+      WHERE created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')
       GROUP BY player_id
     )
     SELECT ps.player_id AS "playerId", p.player_name AS "playerName",
@@ -390,7 +390,7 @@ router.get("/profile/:playerId", async (req, res) => {
       SELECT COALESCE(SUM(score), 0) AS monthly_score
       FROM game_history
       WHERE player_id = ${playerId}
-        AND created_at >= (date_trunc('month', NOW() AT TIME ZONE 'UTC')
+        AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')
     `),
     db.execute(sql`
       SELECT
