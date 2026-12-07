@@ -592,7 +592,7 @@ async function submitAllScoresToLeaderboard(players: any[], letter: string, room
   // canonicalize that identity before storing the participant in the room.
   // Bots remain excluded from player-owned scores and game history.
   const leaderboardPlayers = players.filter((p: any) => p && !p.isBot);
-  const sorted = [...allScoringPlayers].sort((a, b) => {
+  const sorted = [...leaderboardPlayers].sort((a, b) => {
     const ds = (b.score || 0) - (a.score || 0);
     if (ds !== 0) return ds;
     const sa = a.wasStopper ? 1 : 0;
