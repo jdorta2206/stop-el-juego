@@ -11,7 +11,7 @@ import { usePremium } from "@/lib/usePremium";
 import { useFollows } from "@/lib/useFollows";
 import { FollowButton } from "@/components/FollowButton";
 import { Button, Card, Input, Progress } from "@/components/ui";
-import { useGetRoom, getRoom, useSubmitRoomResults, getGetRoomQueryKey } from "@workspace/api-client-react";
+import { useGetRoom, getRoom, submitRoomResults, useSubmitRoomResults, getGetRoomQueryKey } from "@workspace/api-client-react";
 import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { Share2, Play, ArrowLeft, Trophy, CheckCircle2, Circle, Volume2, VolumeX, Layers } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -272,7 +272,15 @@ export default function Room() {
   const phaseRef = useRef<string>("lobby");
   const roomCodeRef = useRef<string>(roomCode || "");
 
-  const submitMutation = useSubmitRoomResults();
+  const submitMutation = useSubmitRoomResults({
+    mutation: {
+      // Room results are identity-bound server writes. Resolve the current
+      // per-tab token at send time so guests cannot submit under a shared OAuth
+      // cookie or an expired/missing credential captured during render.
+      mutationFn: ({ roomCode, data }) =>
+        submitRoomResults(roomCode, data, { headers: authHeaders() }),
+    },
+  });
   const queryClient = useQueryClient();
 
   // When SSE is active it pushes updates in real-time — polling is just a safety fallback
