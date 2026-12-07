@@ -12,7 +12,7 @@ import { useFollows } from "@/lib/useFollows";
 import { FollowButton } from "@/components/FollowButton";
 import { Button, Card, Input, Progress } from "@/components/ui";
 import { useGetRoom, getRoom, useSubmitRoomResults, getGetRoomQueryKey } from "@workspace/api-client-react";
-import { usePlayer } from "@/hooks/use-player";
+import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { Share2, Play, ArrowLeft, Trophy, CheckCircle2, Circle, Volume2, VolumeX, Layers } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { CATEGORIES_ES, getCurrentLang } from "@/lib/utils";
@@ -319,55 +319,80 @@ export default function Room() {
     if (!roomCode || !player?.id) return;
     const code = roomCode.toUpperCase();
     const API = getApiUrl();
-    const url = `${API}/api/rooms/${code}/events?playerId=${encodeURIComponent(player.id)}`;
-    let es: EventSource;
-    let retryTimeout: ReturnType<typeof setTimeout>;
+    let es: EventSource | null = null;
+    let retryTimeout: ReturnType<typeof setTimeout> | undefined;
+    let ticketRequest: AbortController | null = null;
     let closed = false;
     let attempts = 0;
 
-    function connect() {
+    function scheduleReconnect() {
       if (closed) return;
-      es = new EventSource(url, { withCredentials: true });
-      es.onopen = () => {
-        attempts = 0; // 🔁 reset backoff on successful connection
-        setSseActive(true);
-      };
-      es.onmessage = (e) => {
-        try {
-          const data = JSON.parse(e.data);
-          queryClient.setQueryData(getGetRoomQueryKey(code), (current: any) => {
-            const incomingVersion = Number(data?.roomVersion);
-            const currentVersion = Number(current?.roomVersion);
-            if (Number.isFinite(incomingVersion) && Number.isFinite(currentVersion)) {
-              return incomingVersion < currentVersion ? current : data;
-            }
-            const incomingMs = new Date(data?.updatedAt ?? 0).getTime();
-            const currentMs = new Date(current?.updatedAt ?? 0).getTime();
-            return Number.isFinite(incomingMs) && Number.isFinite(currentMs) && incomingMs < currentMs
-              ? current
-              : data;
-          });
-        } catch {}
-      };
-      es.onerror = () => {
-        setSseActive(false);
-        es.close();
-        if (closed) return;
-        // 📈 Exponential backoff capped at 15 s (avoids "thundering herd" on server hiccups)
-        attempts += 1;
-        const delay = Math.min(15_000, 1000 * Math.pow(1.6, attempts));
-        retryTimeout = setTimeout(connect, delay);
-      };
+      attempts += 1;
+      const delay = Math.min(15_000, 1000 * Math.pow(1.6, attempts));
+      retryTimeout = setTimeout(() => { void connect(); }, delay);
     }
-    connect();
 
+    async function connect() {
+      if (closed) return;
+      ticketRequest?.abort();
+      ticketRequest = new AbortController();
+      try {
+        const signedPlayerId = await ensureGuestSession(player);
+        if (!signedPlayerId || closed) throw new Error("Room identity unavailable");
+        const ticketResponse = await fetch(`${API}/api/rooms/${code}/events-ticket`, {
+          method: "POST",
+          headers: { ...authHeaders() },
+          credentials: "include",
+          signal: ticketRequest.signal,
+        });
+        if (!ticketResponse.ok) throw new Error(`Room event ticket failed: ${ticketResponse.status}`);
+        const ticketData = await ticketResponse.json() as { ticket?: string };
+        if (!ticketData.ticket || closed) throw new Error("Room event ticket missing");
+        const url = `${API}/api/rooms/${code}/events?playerId=${encodeURIComponent(signedPlayerId)}&ticket=${encodeURIComponent(ticketData.ticket)}`;
+        es = new EventSource(url, { withCredentials: true });
+        es.onopen = () => {
+          attempts = 0;
+          setSseActive(true);
+        };
+        es.onmessage = (e) => {
+          try {
+            const data = JSON.parse(e.data);
+            queryClient.setQueryData(getGetRoomQueryKey(code), (current: any) => {
+              const incomingVersion = Number(data?.roomVersion);
+              const currentVersion = Number(current?.roomVersion);
+              if (Number.isFinite(incomingVersion) && Number.isFinite(currentVersion)) {
+                return incomingVersion < currentVersion ? current : data;
+              }
+              const incomingMs = new Date(data?.updatedAt ?? 0).getTime();
+              const currentMs = new Date(current?.updatedAt ?? 0).getTime();
+              return Number.isFinite(incomingMs) && Number.isFinite(currentMs) && incomingMs < currentMs
+                ? current
+                : data;
+            });
+          } catch {}
+        };
+        es.onerror = () => {
+          setSseActive(false);
+          es?.close();
+          if (closed) return;
+          scheduleReconnect();
+        };
+      } catch (error) {
+        if (closed || (error instanceof DOMException && error.name === "AbortError")) return;
+        setSseActive(false);
+        scheduleReconnect();
+      }
+    }
+
+    void connect();
     return () => {
       closed = true;
-      clearTimeout(retryTimeout);
+      ticketRequest?.abort();
+      if (retryTimeout) clearTimeout(retryTimeout);
       es?.close();
       setSseActive(false);
     };
-  }, [roomCode, player?.id, queryClient]);
+  }, [roomCode, player?.id, player?.loginMethod, queryClient]);
 
   // 🔁 Persist the active room so a closed app / dropped network can find
   // its way back. Saved on mount, refreshed on every round change, cleared
