@@ -587,11 +587,11 @@ function resolveBluffs(players: any[], bluffVotes: Record<string, any>): any[] {
 // player score/history transaction. Concurrent/replayed callers therefore become
 // no-ops instead of paying XP/coins/stats twice.
 async function submitAllScoresToLeaderboard(players: any[], letter: string, roomId: number, roomCode: string) {
-  // Guests do not receive persistent leaderboard settlement, but they still
-  // participate in the actual game. Keep them in winner calculation so an
-  // account cannot be awarded a false win merely because a guest scored higher.
-  const allScoringPlayers = players.filter((p: any) => p && !p.isBot);
-  const leaderboardPlayers = allScoringPlayers.filter((p: any) => p.loginMethod !== "guest");
+  // Guests with a server-signed player identity receive the same persistent
+  // leaderboard settlement as registered players. The room routes verify and
+  // canonicalize that identity before storing the participant in the room.
+  // Bots remain excluded from player-owned scores and game history.
+  const leaderboardPlayers = players.filter((p: any) => p && !p.isBot);
   const sorted = [...allScoringPlayers].sort((a, b) => {
     const ds = (b.score || 0) - (a.score || 0);
     if (ds !== 0) return ds;
@@ -614,7 +614,7 @@ async function submitAllScoresToLeaderboard(players: any[], letter: string, room
 
   await multiplayerSettlementClaimsReady;
   await Promise.allSettled(leaderboardPlayers.map(async (p: any) => {
-    if (!p.playerId || p.loginMethod === "guest") return;
+    if (!p.playerId) return;
 
     const rawScore = p.score || 0;
     const score = Math.round(rawScore * 1.5);
