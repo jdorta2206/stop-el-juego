@@ -201,6 +201,20 @@ export async function consumeAuthHandoff(): Promise<void> {
       };
       if (!profile.name) throw new Error("OAuth profile has no usable name");
       localStorage.setItem(PLAYER_STORAGE_KEY, JSON.stringify(profile));
+      // OAuth handoff completes in this tab before React mounts. Update the
+      // tab-scoped identity now and retire any guest credential left by the
+      // previous profile; otherwise getSessionToken could keep selecting it.
+      sessionStorage.setItem("stop_tab_player_id", profile.id);
+      const previousTabToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+      if (previousTabToken?.split(".")[0]?.startsWith("guest_")) {
+        // Preserve the completed guest session for already-earned score
+        // vouchers in this tab's offline outbox. The OAuth token remains the
+        // active credential, but queued guest scores can still be submitted
+        // under their original signed identity until its normal expiry.
+        const guestId = previousTabToken.split(".")[0];
+        sessionStorage.setItem(`stop_guest_session_token_v1:${guestId}`, previousTabToken);
+        sessionStorage.removeItem(SESSION_TOKEN_KEY);
+      }
     } catch {
       try { sessionStorage.removeItem("oauth_user"); } catch {}
       try { sessionStorage.removeItem("fb_access_token"); } catch {}

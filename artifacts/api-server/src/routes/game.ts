@@ -5,8 +5,9 @@ import { ValidateRoundBody, ValidateRoundResponse } from "@workspace/api-zod";
 import { validateWordWithAi } from "../lib/aiWordValidator";
 import { issueScoreToken } from "../lib/scoreToken";
 import { normalizeWord, isSafeInput } from "../lib/wordRules";
-import { readPlayerId } from "../lib/playerAuth";
+import { readPlayerIdPreferHeader } from "../lib/playerAuth";
 import { getDailyChallenge } from "./daily";
+import { guestTrafficLimiter } from "../middlewares/rateLimit";
 
 const router: IRouter = Router();
 
@@ -1503,7 +1504,7 @@ router.get("/peek", (req, res) => {
   res.json({ word });
 });
 
-router.post("/validate", async (req, res) => {
+router.post("/validate", guestTrafficLimiter, async (req, res) => {
   const body = ValidateRoundBody.safeParse(req.body);
   if (!body.success) {
     res.status(400).json({ error: "Invalid request body" });
@@ -1556,7 +1557,12 @@ router.post("/validate", async (req, res) => {
   // Never trust a client-asserted player id for the AI quota. Use only
   // the cryptographically verified session identity; guests remain unscoped
   // and are protected by the global quota.
-  const playerId = readPlayerId(req);
+  const explicitPlayerToken = req.header("x-stop-token");
+  const playerId = readPlayerIdPreferHeader(req);
+  if (explicitPlayerToken && !playerId) {
+    res.status(401).json({ error: "Invalid player session" });
+    return;
+  }
 
   const results: Record<string, {
     player: { response: string; isValid: boolean; score: number; isDuplicate?: boolean };
@@ -1626,11 +1632,11 @@ router.post("/validate", async (req, res) => {
   // 🔒 Anti-cheat: hand back a signed, single-use voucher attesting the
   // server-computed base score for this round. The client returns it when
   // submitting the final game score so the leaderboard can't be fabricated.
-  const scoreToken = issueScoreToken(playerTotalScore, validatedCollectionWords, requestedGameMode, aiTotalScore);
+  const scoreToken = issueScoreToken(playerTotalScore, validatedCollectionWords, requestedGameMode, aiTotalScore, playerId ?? "");
   // Daily challenge scores also enter the global leaderboard. Keep independent
   // single-use proofs so saving either ranking cannot consume the other's proof.
   const rankingScoreToken = requestedGameMode === "daily"
-    ? issueScoreToken(playerTotalScore, validatedCollectionWords, "solo", aiTotalScore)
+    ? issueScoreToken(playerTotalScore, validatedCollectionWords, "solo", aiTotalScore, playerId ?? "")
     : null;
 
   const response = ValidateRoundResponse.parse({

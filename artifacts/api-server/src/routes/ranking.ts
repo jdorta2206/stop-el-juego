@@ -7,8 +7,8 @@ import { sendPushToPlayer } from "../lib/pushHelper";
 import { getAnalyticsSessionId, recordTrustedAnalyticsEvent } from "./analytics";
 import { resolveCosmetic } from "../lib/inventoryCatalog";
 import { SubmitScoreBody, GetLeaderboardQueryParams } from "@workspace/api-zod";
-import { scoreLimiter } from "../middlewares/rateLimit";
-import { requirePlayerIdentity, type AuthedRequest } from "../lib/playerAuth";
+import { scoreLimiter, guestTrafficLimiter } from "../middlewares/rateLimit";
+import { requirePlayerIdentity, requirePlayerIdentityPreferHeader, type AuthedRequest } from "../lib/playerAuth";
 import { sumVerifiedBasePersistent, consumeScoreVoucherJtis, ceilingFromBase, absoluteCeiling } from "../lib/scoreToken";
 import { applyAuthoritativeSeasonEventsInTransaction } from "./season";
 import { recordHalloweenEvent, isHalloweenPreviewAuthorized } from "./halloween";
@@ -250,7 +250,7 @@ router.get("/weekly", async (req, res) => {
 // ============================================================
 // POSICIÓN PERSONAL SEMANAL (PRIVADA)
 // ============================================================
-router.get("/weekly/me", requirePlayerIdentity, async (req: AuthedRequest, res) => {
+router.get("/weekly/me", requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const playerId = req.playerId!;
   const rows = await db.execute(sql`
     WITH period_scores AS (
@@ -331,7 +331,7 @@ router.get("/monthly", async (_req, res) => {
 // ============================================================
 // POSICIÓN PERSONAL MENSUAL (PRIVADA)
 // ============================================================
-router.get("/monthly/me", requirePlayerIdentity, async (req: AuthedRequest, res) => {
+router.get("/monthly/me", requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const playerId = req.playerId!;
   const rows = await db.execute(sql`
     WITH period_scores AS (
@@ -458,7 +458,7 @@ router.get("/profile/:playerId", async (req, res) => {
 // ============================================================
 // POST /scores
 // ============================================================
-router.post("/scores", scoreLimiter, requirePlayerIdentity, async (req: AuthedRequest, res) => {
+router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const perfStartedAt = Date.now();
   let perfPhaseStartedAt = perfStartedAt;
   const logSlowPhase = (phase: string) => {
@@ -474,9 +474,8 @@ router.post("/scores", scoreLimiter, requirePlayerIdentity, async (req: AuthedRe
 
   const { playerId, playerName, avatarColor, score: rawScore, letter, mode, won, bonus, scoreTokens, submissionId } = body.data;
 
-  // Score writes are account-owned state. This endpoint is only used by the
-  // logged-in Solo client, so ownership comes from the signed session rather
-  // than a caller-controlled guest/player id.
+  // Score writes are player-owned state. Both OAuth accounts and guests use
+  // a signed server session; ownership never comes from a caller-asserted id.
   if (req.playerId !== playerId) {
     res.status(403).json({ error: "Identity verification failed" });
     return;
@@ -563,7 +562,7 @@ router.post("/scores", scoreLimiter, requirePlayerIdentity, async (req: AuthedRe
     // /ranking/scores is the client solo leaderboard path. Keep its voucher
     // count cap independent of the client-supplied `mode`; otherwise a caller
     // could request `multiplayer` and raise the cap from 3 rounds to 12.
-    : await sumVerifiedBasePersistent(scoreTokens, 3);
+    : await sumVerifiedBasePersistent(scoreTokens, 3, playerId);
   logSlowPhase("voucher_verification");
   // A request that supplies vouchers must prove at least one fresh voucher.
   // Otherwise a replay of an already-consumed token set would fall through
@@ -982,7 +981,7 @@ router.post("/scores", scoreLimiter, requirePlayerIdentity, async (req: AuthedRe
     // Halloween is an optional post-commit effect. The authoritative score,
     // history, vouchers and season state are already committed before this runs.
     // A Halloween failure must never roll back or invalidate the completed game.
-    if (certifiedMode === "solo" && Array.isArray(scoreTokens) && scoreTokens.length > 0) {
+    if (certifiedMode === "solo" && Array.isArray(scoreTokens) && scoreTokens.length > 0 && !playerId.startsWith("guest_")) {
       const halloweenEventKey = bonusTokenSetHash(playerId, scoreTokens);
       if (halloweenEventKey) {
         try {

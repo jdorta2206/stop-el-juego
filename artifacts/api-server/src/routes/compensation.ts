@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, playerScoresTable, indexesReady } from "@workspace/db";
 import { sql } from "drizzle-orm";
-import { requirePlayerIdentity, type AuthedRequest } from "../lib/playerAuth";
+import { isLoggedInId, requirePlayerIdentity, type AuthedRequest } from "../lib/playerAuth";
 
 const router: IRouter = Router();
 const COMPENSATION_COINS = 500;
@@ -36,7 +36,9 @@ router.post("/downtime-compensation", requirePlayerIdentity, async (req: AuthedR
   }
 
   const playerId = req.playerId!;
-  if (!playerId || playerId.startsWith("guest_") || playerId.startsWith("bot_")) {
+  // Guest sessions now use server-derived UUIDs, not the legacy guest_ prefix.
+  // Compensation is an account-only reward: require an OAuth identity explicitly.
+  if (!isLoggedInId(playerId)) {
     res.json({ granted: false });
     return;
   }

@@ -3,7 +3,7 @@ import { db, impossibleResultsTable, playerScoresTable } from "@workspace/db";
 import { eq, and, count, sql } from "drizzle-orm";
 import { getImpossibleCombo } from "../lib/impossibleCombos";
 import { validateWordWithAi } from "../lib/aiWordValidator";
-import { verifyClaimedIdentity } from "../lib/playerAuth";
+import { verifyClaimedIdentity, isLoggedInId } from "../lib/playerAuth";
 
 const router: IRouter = Router();
 const SUPPORTED_LANGUAGES = new Set(["es", "en", "pt", "fr"]);
@@ -92,7 +92,7 @@ router.get("/me/:playerId", async (req, res) => {
 // ── POST /api/impossible/submit ─────────────────────────────────────────────
 // One attempt per player per day and supported language.
 router.post("/submit", async (req, res) => {
-  const { playerId, word = "", timeMs = 60000, surrendered = false } = req.body ?? {};
+  const { playerId, playerName, word = "", timeMs = 60000, surrendered = false } = req.body ?? {};
   const language = parseLanguage(req.body?.language) ?? null;
   if (!playerId) {
     res.status(400).json({ error: "Missing playerId or playerName" }); return;
@@ -110,10 +110,17 @@ router.post("/submit", async (req, res) => {
     .from(playerScoresTable)
     .where(eq(playerScoresTable.playerId, String(playerId)))
     .limit(1);
-  if (!canonicalPlayer) {
+  // OAuth users must already have a canonical player row. A signed guest
+  // session is independently owned and may not have a leaderboard row yet;
+  // allow its one daily attempt using the profile name supplied by that
+  // authenticated guest session.
+  const isGuest = String(playerId).startsWith("guest_") && !isLoggedInId(String(playerId));
+  if (!canonicalPlayer && !isGuest) {
     res.status(404).json({ error: "Player not found" });
     return;
   }
+  const safePlayerName = canonicalPlayer?.playerName ||
+    (typeof playerName === "string" && playerName.trim() ? playerName.trim().slice(0, 14) : "Jugador");
 
   const today = getTodayForPlayer(req);
 
@@ -156,7 +163,7 @@ router.post("/submit", async (req, res) => {
 
   const inserted = await db.insert(impossibleResultsTable).values({
     playerId,
-    playerName: canonicalPlayer.playerName,
+    playerName: safePlayerName,
     challengeDate: today,
     language,
     letter: combo.letter,

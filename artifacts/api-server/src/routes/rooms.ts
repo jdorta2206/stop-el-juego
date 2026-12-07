@@ -10,7 +10,7 @@ import { recordHalloweenEvent, recordHalloweenScareEvents, getHalloweenEventYear
 import { isHappyHourActiveForTimeZone, isHappyHourActiveForTzOffset, HAPPY_HOUR_MULTIPLIER } from "../lib/happyHour";
 import { isWordValidAsync, HALLOWEEN_CATEGORY_ALIASES } from "./game";
 import { writeLimiter, roomJoinLimiter, halloweenScareLimiter } from "../middlewares/rateLimit";
-import { verifyClaimedIdentity, readPlayerId, isLoggedInId, isAuthConfigured } from "../lib/playerAuth";
+import { verifyClaimedIdentity, readPlayerId, readPlayerIdPreferHeader, isLoggedInId, isAuthConfigured, issueRoomEventTicket, readRoomEventTicket } from "../lib/playerAuth";
 import { hasRoomPlayerNameCollision } from "../lib/roomPlayerIdentity";
 import {
   pickBotIdentity,
@@ -552,10 +552,9 @@ function sanitizedRoomPreview(full: any) {
 function formatRoomForRequester(req: any, room: any) {
   const full = formatRoom(room);
   const players = parsePlayers(room.playersJson);
-  const verified = readPlayerId(req);
-  const asserted =
-    paramStr(req.query?.["viewerId"]) || paramStr(req.headers?.["x-viewer-id"]);
-  const viewerId = verified || (asserted && !isLoggedInId(asserted) ? asserted : "");
+  // Room membership must be derived from the signed per-tab token. A
+  // caller-asserted guest ID is not a credential and must not unlock a room.
+  const viewerId = readPlayerIdPreferHeader(req) || "";
   const isMember =
     !!viewerId &&
     (full.hostId === viewerId || players.some((p: any) => p?.playerId === viewerId));
@@ -1704,10 +1703,9 @@ router.get("/:roomCode", async (req, res) => {
   // Public rooms are intentionally discoverable/spectatable, but strangers
   // must receive the same sanitized view used by the spectator endpoint so
   // in-round answers are never exposed through this generic route.
-  const verified = readPlayerId(req);
-  const asserted =
-    paramStr(req.query["viewerId"]) || paramStr(req.headers["x-viewer-id"]);
-  const viewerId = verified || (asserted && !isLoggedInId(asserted) ? asserted : "");
+  // Only a verified session can unlock member details; viewerId query
+  // parameters are hints, not credentials.
+  const viewerId = readPlayerIdPreferHeader(req) || "";
   const isMember =
     !!viewerId &&
     (full.hostId === viewerId || players.some((p) => p?.playerId === viewerId));
@@ -2546,33 +2544,75 @@ router.post("/:roomCode/use-card", async (req, res) => {
 //   2. Subscribing to private rooms without being a member (info disclosure).
 //   3. Unbounded fan-out per room (single noisy room could exhaust sockets).
 const MAX_SSE_CLIENTS_PER_ROOM = 200;
+// POST /rooms/:roomCode/events-ticket — mint a narrowly scoped SSE credential.
+// EventSource cannot attach X-Stop-Token, so the long-lived session token must
+// never be placed in its URL. The returned ticket is room-bound and expires quickly.
+router.post("/:roomCode/events-ticket", writeLimiter, async (req, res) => {
+  const code = paramStr(req.params.roomCode).toUpperCase();
+  const playerId = readPlayerIdPreferHeader(req);
+  if (!playerId || !await verifyClaimedIdentity(req, playerId)) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const [roomRow] = await db.select().from(roomsTable).where(eq(roomsTable.roomCode, code)).limit(1);
+  if (!roomRow) { res.status(404).json({ error: "Room not found" }); return; }
+  const members = parsePlayers(roomRow.playersJson);
+  const isMember = members.some((p: any) => p.playerId === playerId);
+  if ((roomRow as any).isPublic === false && !isMember) {
+    res.status(403).json({ error: "Not a member of this room" });
+    return;
+  }
+  const ticket = issueRoomEventTicket(code, playerId);
+  if (!ticket) { res.status(503).json({ error: "Room events authentication unavailable" }); return; }
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ ticket });
+});
+
 router.get("/:roomCode/events", async (req, res) => {
   const code = paramStr(req.params.roomCode).toUpperCase();
-  const playerId = (req.query["playerId"] as string) || "";
+  const suppliedPlayerId = (req.query["playerId"] as string) || "";
+  const ticketPlayerId = readRoomEventTicket(
+    typeof req.query["ticket"] === "string" ? req.query["ticket"] : undefined,
+    code,
+  );
+  if (req.query["ticket"] && !ticketPlayerId) {
+    res.status(403).json({ error: "Invalid or expired room event ticket" });
+    return;
+  }
+  let playerId = ticketPlayerId ?? suppliedPlayerId;
 
   // 1. Room must exist before we ever touch the in-memory map.
   const [roomRow] = await db.select().from(roomsTable).where(eq(roomsTable.roomCode, code)).limit(1);
   if (!roomRow) { res.status(404).json({ error: "Room not found" }); return; }
 
-  // 2. Never trust a playerId supplied by EventSource. For private rooms the
-  // caller must be a member; for public rooms a caller claiming a logged-in
-  // identity must also prove ownership, otherwise a known member id could be
-  // used to receive the full (non-spectator) room payload.
+  // 2. EventSource cannot send the tab token. New clients exchange it for a
+  // room-scoped ticket above. During rollout, legacy OAuth clients can still
+  // prove identity with their HttpOnly cookie; legacy guest playerId query
+  // parameters are NOT credentials and must never unlock member room data.
+  if (ticketPlayerId && suppliedPlayerId !== ticketPlayerId) {
+    res.status(403).json({ error: "Identity verification failed" });
+    return;
+  }
+  if (!ticketPlayerId && playerId && isLoggedInId(playerId)) {
+    const verified = isAuthConfigured() ? readPlayerId(req) : null;
+    if (verified !== playerId) {
+      res.status(403).json({ error: "Identity verification failed" });
+      return;
+    }
+  } else if (!ticketPlayerId) {
+    // Old guest clients may continue watching public rooms, but only as
+    // anonymous spectators. Private rooms require the ticket-capable client.
+    if ((roomRow as any).isPublic === false) {
+      res.status(403).json({ error: "Room event ticket required" });
+      return;
+    }
+    playerId = "";
+  }
+
   const members = parsePlayers(roomRow.playersJson);
   const isMember = !!playerId && members.some((p: any) => p.playerId === playerId);
   if ((roomRow as any).isPublic === false && !isMember) {
     res.status(403).json({ error: "Not a member of this room" }); return;
-  }
-  if (playerId && isLoggedInId(playerId) && isAuthConfigured()) {
-    // EventSource cannot send custom headers, so authenticate with the signed
-    // httpOnly session cookie via credentials. This applies
-    // to both private and public rooms because public rooms still contain richer
-    // state for authenticated members. Never accept the long-lived session token
-    // through the URL, where it can leak into logs, history, monitoring, or referrers.
-    const verified = readPlayerId(req);
-    if (verified !== playerId) {
-      res.status(403).json({ error: "Identity verification failed" }); return;
-    }
   }
 
   // 3. Bound the per-room subscription set so a single hot room can't drown the box.

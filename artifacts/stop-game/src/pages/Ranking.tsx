@@ -4,7 +4,7 @@ import { Layout, ProfilePhotoAvatar } from "@/components/Layout";
 import { Card } from "@/components/ui";
 import { useGetLeaderboard, useGetPlayerStats } from "@workspace/api-client-react";
 import { Trophy, Users, UserPlus, UserCheck, Swords, Clock, Copy, Check, CalendarClock, Star, Flame, Crown } from "lucide-react";
-import { usePlayer } from "@/hooks/use-player";
+import { usePlayer, ensureGuestSession } from "@/hooks/use-player";
 import { motion } from "framer-motion";
 import { useT } from "@/i18n/useT";
 import { authHeaders, getApiUrl } from "@/lib/utils";
@@ -229,6 +229,18 @@ export default function Ranking() {
     query: { queryFn: ({ signal }) => fetchRankingJson("/api/ranking/scores?limit=100", signal), refetchOnMount: "always", staleTime: 0, retry: false } as any
   });
   const { player } = usePlayer();
+  const [guestSessionReady, setGuestSessionReady] = useState(false);
+  useEffect(() => {
+    let active = true;
+    if (player?.loginMethod === "guest") {
+      void ensureGuestSession(player).then((id) => {
+        if (active) setGuestSessionReady(Boolean(id));
+      });
+    } else {
+      setGuestSessionReady(false);
+    }
+    return () => { active = false; };
+  }, [player?.id, player?.loginMethod]);
   const { t, lang } = useT();
   const [, setLocation] = useLocation();
   const isLoggedInPlayer = !!(player && (player.loginMethod !== "guest" || /^(google_|fb_|ig_|apple_|tt_)/.test(player.id)));
@@ -258,7 +270,7 @@ export default function Ranking() {
     queryFn: async ({ signal }) => {
       return fetchRankingJson("/api/ranking/weekly/me", signal, true);
     },
-    enabled: isLoggedInPlayer,
+    enabled: isLoggedInPlayer || guestSessionReady,
     refetchOnMount: "always",
     staleTime: 0,
     retry: false,
@@ -279,7 +291,7 @@ export default function Ranking() {
     queryFn: async ({ signal }) => {
       return fetchRankingJson("/api/ranking/monthly/me", signal, true);
     },
-    enabled: isLoggedInPlayer,
+    enabled: isLoggedInPlayer || guestSessionReady,
     refetchOnMount: "always",
     staleTime: 0,
     retry: false,
@@ -422,7 +434,12 @@ export default function Ranking() {
   const top3 = players.slice(0, 3);
   const rest = players.slice(3);
   const baseList = filter === "weekly" ? weeklyPlayers : filter === "monthly" ? monthlyPlayers : allPlayers;
-  const myEntry = baseList.find((p: any) => p.playerId === player?.id);
+  // Guest sessions use a server-derived canonical ID that can differ from the
+  // locally stored profile ID. The private period endpoint is authoritative.
+  const currentRankingPlayerId =
+    (filter === "weekly" ? weeklyMe?.playerId : filter === "monthly" ? monthlyMe?.playerId : null) ??
+    player?.id;
+  const myEntry = baseList.find((p: any) => p.playerId === currentRankingPlayerId);
   const myRank = myEntry ? baseList.indexOf(myEntry) + 1 : null;
   const isLoggedIn = player && player.loginMethod !== "guest";
   // If not in the top-100 list, build an entry from personal stats
@@ -702,7 +719,7 @@ const PODIUM_ORDER = [1, 0, 2];
                   const p = top3[visualIdx];
                   if (!p) return <div key={visualIdx} className="w-24" />;
                   const m = medalColors[visualIdx];
-                  const isMe = p.playerId === player?.id;
+                  const isMe = p.playerId === currentRankingPlayerId;
                   const podiumHeights = ["h-28", "h-20", "h-16"];
                   const isOnline = onlineMap.has(p.playerId);
                   const onlineData = onlineMap.get(p.playerId);
@@ -832,7 +849,7 @@ const PODIUM_ORDER = [1, 0, 2];
                 <div className="flex flex-col gap-1">
                   {rest.map((p: any, idx: number) => {
                     const position = filter === "global" ? idx + 4 : players.indexOf(p) + 1;
-                    const isMe = p.playerId === player?.id;
+                    const isMe = p.playerId === currentRankingPlayerId;
                     const isOnline = onlineMap.has(p.playerId);
                     const onlineData = onlineMap.get(p.playerId);
                     const alreadyFollowing = isFollowing(p.playerId) || followedIds.has(p.playerId);

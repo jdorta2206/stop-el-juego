@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, dailyResultsTable, playerScoresTable } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
-import { verifyClaimedIdentity } from "../lib/playerAuth";
+import { verifyClaimedIdentity, requirePlayerIdentity, requirePlayerIdentityPreferHeader, isLoggedInId, type AuthedRequest } from "../lib/playerAuth";
 import { sumVerifiedBasePersistent, consumeScoreVoucherJtis, ceilingFromBase } from "../lib/scoreToken";
 import { recordAuthoritativeSeasonEvents } from "./season";
 
@@ -70,16 +70,17 @@ router.get("/", (req, res) => {
 });
 
 // GET /api/daily/status?playerId=...&language=es → authoritative completion state
-router.get("/status", async (req, res) => {
+router.get("/status", requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const playerId = typeof req.query.playerId === "string" ? req.query.playerId.trim() : "";
   if (!playerId) {
     res.status(400).json({ error: "Invalid daily status request" });
     return;
   }
-  if (!await verifyClaimedIdentity(req, playerId)) {
+  if (!req.playerId || req.playerId !== playerId || !await verifyClaimedIdentity(req, playerId)) {
     res.status(403).json({ error: "Identity verification failed" });
     return;
   }
+  // Signed guest sessions may read their own daily result, matching the guest submission flow.
   const requestedLanguage = typeof req.query.language === "string" ? req.query.language.trim().toLowerCase() : "es";
   const language = ["es", "en", "pt", "fr"].includes(requestedLanguage) ? requestedLanguage : "es";
   const today = getTodayForPlayer(req);
@@ -103,33 +104,24 @@ router.get("/status", async (req, res) => {
 });
 
 // POST /api/daily/submit  → save a player's score for today
-router.post("/submit", async (req, res) => {
+router.post("/submit", requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const { playerId, playerName, score, letter, language, scoreTokens } = req.body;
   if (!playerId || !playerName || score == null || !letter) {
     res.status(400).json({ error: "Missing required fields" });
     return;
   }
-  // 🔒 Only the authenticated owner may submit a daily score for a logged-in id.
-  if (!await verifyClaimedIdentity(req, playerId)) {
+  // 🔒 Daily writes must match the verified session for every identity, including guests.
+  if (!req.playerId || req.playerId !== playerId || !await verifyClaimedIdentity(req, playerId)) {
     res.status(403).json({ error: "Identity verification failed" });
     return;
   }
 
-  const [canonicalPlayer] = await db
-    .select({
-      playerName: playerScoresTable.playerName,
-      avatarColor: playerScoresTable.avatarColor,
-    })
-    .from(playerScoresTable)
-    .where(eq(playerScoresTable.playerId, playerId))
-    .limit(1);
-  if (!canonicalPlayer) {
-    res.status(404).json({ error: "Player not found" });
-    return;
-  }
-  const canonicalPlayerName = canonicalPlayer.playerName;
-  const canonicalAvatarColor = canonicalPlayer.avatarColor;
-
+  const safePlayerName = typeof playerName === "string"
+    ? playerName.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 40)
+    : "";
+  const safeAvatarColor = typeof req.body?.avatarColor === "string" && /^#[0-9a-fA-F]{6}$/.test(req.body.avatarColor)
+    ? req.body.avatarColor
+    : "#e53e3e";
   // 🔒 Bind the submission to the server-generated challenge. A client must not
   // be able to submit a score under a different letter/language for today's
   // ranking. Unsupported languages fall back to Spanish for GET, but submissions
@@ -150,7 +142,7 @@ router.post("/submit", async (req, res) => {
   // 🔒 Daily ranking is authoritative too: a client-calculated offline score
   // has no server proof and must not be accepted just because it is below the
   // absolute ceiling. Only server-issued round vouchers can authorize the write.
-  const { base: verifiedBase, verified, voucherJtis, mode: certifiedMode } = await sumVerifiedBasePersistent(scoreTokens, 1);
+  const { base: verifiedBase, verified, voucherJtis, mode: certifiedMode } = await sumVerifiedBasePersistent(scoreTokens, 1, playerId);
   const suppliedTokens = Array.isArray(scoreTokens) && scoreTokens.length > 0;
   if (!suppliedTokens) {
     res.status(422).json({ error: "SCORE_VOUCHER_REQUIRED" });
@@ -170,6 +162,23 @@ router.post("/submit", async (req, res) => {
   let submitted = false;
   try {
     await db.transaction(async (tx) => {
+      // A fresh guest may have a signed identity but no player_scores row yet.
+      // Provision it in this same transaction as the daily result and voucher use.
+      await tx.insert(playerScoresTable).values({
+        playerId,
+        playerName: safePlayerName || "Invitado",
+        avatarColor: safeAvatarColor,
+      }).onConflictDoNothing({ target: playerScoresTable.playerId });
+      const [canonicalPlayer] = await tx
+        .select({
+          playerName: playerScoresTable.playerName,
+          avatarColor: playerScoresTable.avatarColor,
+        })
+        .from(playerScoresTable)
+        .where(eq(playerScoresTable.playerId, playerId))
+        .limit(1);
+      if (!canonicalPlayer) throw new Error("DAILY_PLAYER_PROFILE_MISSING");
+
       const existing = await tx
         .select()
         .from(dailyResultsTable)
@@ -187,8 +196,8 @@ router.post("/submit", async (req, res) => {
 
       const inserted = await tx.insert(dailyResultsTable).values({
         playerId,
-        playerName: canonicalPlayerName,
-        avatarColor: canonicalAvatarColor || "#e53e3e",
+        playerName: canonicalPlayer.playerName,
+        avatarColor: canonicalPlayer.avatarColor || "#e53e3e",
         challengeDate: today,
         score: safeScore,
         letter,

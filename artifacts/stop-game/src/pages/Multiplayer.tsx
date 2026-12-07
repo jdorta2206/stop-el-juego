@@ -2,8 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { Layout } from "@/components/Layout";
 import { Button, Card, Input } from "@/components/ui";
-import { useCreateRoom, useJoinRoom } from "@workspace/api-client-react";
-import { usePlayer } from "@/hooks/use-player";
+import { createRoom, joinRoom, useCreateRoom, useJoinRoom } from "@workspace/api-client-react";
+import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { OnlineFriends } from "@/components/OnlineFriends";
 import { InviteFriends } from "@/components/InviteFriends";
 import { Users, Plus, LogIn, UserPlus, Globe, Lock, RefreshCw, Flag } from "lucide-react";
@@ -78,8 +78,26 @@ export default function Multiplayer() {
   const [resuming, setResuming] = useState(false);
   const publicRoomsAbortRef = useRef<AbortController | null>(null);
 
-  const createMutation = useCreateRoom();
-  const joinMutation = useJoinRoom();
+  // Room creation/join must carry the same signed identity used in the body.
+  // Guest IDs are canonicalized by the API before the request is sent.
+  const createMutation = useCreateRoom({
+    mutation: {
+      mutationFn: async ({ data }) => {
+        const signedPlayerId = await ensureGuestSession({ id: data.hostId, loginMethod: "guest" });
+        if (!signedPlayerId) throw new Error("Guest session unavailable");
+        return createRoom({ ...data, hostId: signedPlayerId }, { headers: authHeaders() });
+      },
+    },
+  });
+  const joinMutation = useJoinRoom({
+    mutation: {
+      mutationFn: async ({ roomCode, data }) => {
+        const signedPlayerId = await ensureGuestSession({ id: data.playerId, loginMethod: "guest" });
+        if (!signedPlayerId) throw new Error("Guest session unavailable");
+        return joinRoom(roomCode, { ...data, playerId: signedPlayerId }, { headers: authHeaders() });
+      },
+    },
+  });
 
   // 🛟 Resume banner: if the player has a recent active room saved (closed app,
   // lost connection, switched device), offer one-tap rejoin. Validates against
@@ -95,7 +113,13 @@ export default function Multiplayer() {
     const controller = new AbortController();
     (async () => {
       try {
-        const r = await fetch(getApiUrl() + "/api/rooms/" + saved.code + "?viewerId=" + encodeURIComponent(player.id), {
+        // Refresh a guest credential before checking membership. An expired
+        // tab token otherwise makes the API return a sanitized room preview,
+        // which this client could mistake for a room the player has left.
+        const signedPlayerId = await ensureGuestSession(player);
+        if (controller.signal.aborted) return;
+        if (!signedPlayerId) return;
+        const r = await fetch(getApiUrl() + "/api/rooms/" + saved.code + "?viewerId=" + encodeURIComponent(signedPlayerId), {
           signal: controller.signal,
           credentials: "include",
           headers: authHeaders(),
@@ -105,7 +129,7 @@ export default function Multiplayer() {
         const room = await r.json() as { status?: string; players?: Array<{ playerId: string }> };
         if (controller.signal.aborted) return;
         if (room?.status === "finished") { clearActiveRoom(); return; }
-        const isMember = (room?.players ?? []).some(p => p.playerId === player.id);
+        const isMember = (room?.players ?? []).some(p => p.playerId === signedPlayerId);
         if (!isMember) { clearActiveRoom(); return; }
         setResumeCode(saved.code);
       } catch {
