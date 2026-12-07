@@ -391,4 +391,38 @@ describe("guest weekly ranking against PostgreSQL", () => {
     expect(await crossGuest.json()).toMatchObject({ error: "INVALID_SCORE_VOUCHER" });
     identity.guestId = guestId;
   });
+
+  it("keeps UTC week and month boundaries as timezone-independent timestamps", async () => {
+    const client = await pool.connect();
+    try {
+      const snapshots: Array<{ zone: string; week: string; month: string; weekType: string; monthType: string }> = [];
+      for (const zone of ["UTC", "America/Los_Angeles"]) {
+        await client.query("SET TIME ZONE $1", [zone]);
+        const result = await client.query(`
+          SELECT
+            to_char(date_trunc('week', NOW() AT TIME ZONE 'UTC'), 'YYYY-MM-DD HH24:MI:SS.US') AS week_start,
+            to_char(date_trunc('month', NOW() AT TIME ZONE 'UTC'), 'YYYY-MM-DD HH24:MI:SS.US') AS month_start,
+            pg_typeof(date_trunc('week', NOW() AT TIME ZONE 'UTC'))::text AS week_type,
+            pg_typeof(date_trunc('month', NOW() AT TIME ZONE 'UTC'))::text AS month_type
+        `);
+        snapshots.push({
+          zone,
+          week: result.rows[0].week_start,
+          month: result.rows[0].month_start,
+          weekType: result.rows[0].week_type,
+          monthType: result.rows[0].month_type,
+        });
+      }
+      expect(snapshots[0].week).toBe(snapshots[1].week);
+      expect(snapshots[0].month).toBe(snapshots[1].month);
+      for (const snapshot of snapshots) {
+        expect(snapshot.weekType).toBe("timestamp without time zone");
+        expect(snapshot.monthType).toBe("timestamp without time zone");
+      }
+    } finally {
+      await client.query("SET TIME ZONE 'UTC'");
+      client.release();
+    }
+  });
+
 });
