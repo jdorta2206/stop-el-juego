@@ -120,7 +120,7 @@ router.post("/submit", requirePlayerIdentityPreferHeader, async (req: AuthedRequ
     return;
   }
 
-  const [canonicalPlayer] = await db
+  let [canonicalPlayer] = await db
     .select({
       playerName: playerScoresTable.playerName,
       avatarColor: playerScoresTable.avatarColor,
@@ -128,8 +128,34 @@ router.post("/submit", requirePlayerIdentityPreferHeader, async (req: AuthedRequ
     .from(playerScoresTable)
     .where(eq(playerScoresTable.playerId, playerId))
     .limit(1);
+
+  // A fresh guest may have a signed identity but no player_scores row yet
+  // (daily challenge can be their first game). Create the minimal profile
+  // only after the signed identity has been verified above.
   if (!canonicalPlayer) {
-    res.status(404).json({ error: "Player not found" });
+    const safePlayerName = typeof playerName === "string"
+      ? playerName.trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 40)
+      : "";
+    const safeAvatarColor = typeof req.body?.avatarColor === "string" && /^#[0-9a-fA-F]{6}$/.test(req.body.avatarColor)
+      ? req.body.avatarColor
+      : "#e53e3e";
+    await db.insert(playerScoresTable).values({
+      playerId,
+      playerName: safePlayerName || "Invitado",
+      avatarColor: safeAvatarColor,
+    }).onConflictDoNothing({ target: playerScoresTable.playerId });
+
+    [canonicalPlayer] = await db
+      .select({
+        playerName: playerScoresTable.playerName,
+        avatarColor: playerScoresTable.avatarColor,
+      })
+      .from(playerScoresTable)
+      .where(eq(playerScoresTable.playerId, playerId))
+      .limit(1);
+  }
+  if (!canonicalPlayer) {
+    res.status(500).json({ error: "Unable to initialize player profile" });
     return;
   }
   const canonicalPlayerName = canonicalPlayer.playerName;
