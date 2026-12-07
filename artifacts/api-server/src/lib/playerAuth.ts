@@ -217,6 +217,44 @@ export function isAuthConfigured(): boolean {
   return getSigningSecret() !== null;
 }
 
+const ROOM_EVENT_TICKET_TTL_MS = 90 * 1000;
+
+/** Mint a short-lived, room-scoped credential for native EventSource clients. */
+export function issueRoomEventTicket(roomCode: string, playerId: string): string | null {
+  const secret = getSigningSecret();
+  if (!secret || !roomCode || !playerId) return null;
+  const payload = Buffer.from(JSON.stringify({
+    roomCode: roomCode.toUpperCase(),
+    playerId,
+    exp: Date.now() + ROOM_EVENT_TICKET_TTL_MS,
+  })).toString("base64url");
+  const signature = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+  return `${payload}.${signature}`;
+}
+
+/** Verify a short-lived SSE ticket and ensure it cannot be replayed for another room. */
+export function readRoomEventTicket(ticket: string | undefined, roomCode: string): string | null {
+  const secret = getSigningSecret();
+  if (!secret || !ticket) return null;
+  const [payload, signature, extra] = ticket.split(".");
+  if (!payload || !signature || extra !== undefined) return null;
+  const expected = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+  try {
+    if (signature.length !== expected.length ||
+        !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) return null;
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      roomCode?: string; playerId?: string; exp?: number;
+    };
+    if (data.roomCode !== roomCode.toUpperCase() ||
+        typeof data.playerId !== "string" || !data.playerId ||
+        typeof data.exp !== "number" || Date.now() > data.exp) return null;
+    return data.playerId;
+  } catch {
+    return null;
+  }
+}
+
+
 /**
  * Identity binding for routes shared by BOTH guests and logged-in users
  * (Stripe billing, leaderboard, custom packs). It blocks IDOR/impersonation of
