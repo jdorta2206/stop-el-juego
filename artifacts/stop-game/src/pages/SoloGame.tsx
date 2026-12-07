@@ -1319,13 +1319,15 @@ export default function SoloGame() {
       onSuccess: (response: any) => {
         // Registered-player XP is awarded and persisted by the server.
         // Never add a second, client-calculated amount to that progression.
-        if (typeof response?.xp === "number" && Number.isFinite(response.xp) && response.xp >= 0) {
-          setXpFromServer(response.xp);
-        }
-        const confirmedXpGain = response?.rewards?.xpAwarded;
-        if (submittedGameId && gameSubmissionIdRef.current === submittedGameId &&
-            typeof confirmedXpGain === "number" && Number.isFinite(confirmedXpGain) && confirmedXpGain >= 0) {
-          setLastXpGain(confirmedXpGain);
+        if (player.loginMethod !== "guest") {
+          if (typeof response?.xp === "number" && Number.isFinite(response.xp) && response.xp >= 0) {
+            setXpFromServer(response.xp);
+          }
+          const confirmedXpGain = response?.rewards?.xpAwarded;
+          if (submittedGameId && gameSubmissionIdRef.current === submittedGameId &&
+              typeof confirmedXpGain === "number" && Number.isFinite(confirmedXpGain) && confirmedXpGain >= 0) {
+            setLastXpGain(confirmedXpGain);
+          }
         }
         queryClient.invalidateQueries({ queryKey: ["/api/ranking/scores"] });
         // The server updates the streak on score submit; refresh the calendar
