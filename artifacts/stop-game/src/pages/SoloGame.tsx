@@ -1388,6 +1388,12 @@ export default function SoloGame() {
     const roundSession = gameVoucherSessionRef.current;
     const submissionPlayerId = roundSession?.playerId ?? player?.id;
     if (!submissionPlayerId) return;
+    // Offline guest rounds have no server voucher and cannot enter the official
+    // ranking. Preserve the local completion marker without claiming a server save.
+    if (player?.loginMethod === "guest" && (!roundSession?.token || scoreTokensRef.current.length === 0)) {
+      localStorage.setItem(`stop_daily_${getTodayStr()}_${getCurrentLang()}_${submissionPlayerId}`, String(finalScore));
+      return;
+    }
     const signedHeaders = roundSession?.token ? { "x-stop-token": roundSession.token } : authHeaders();
     // Guests and registered players both submit their signed score proof.
     fetch(`${getApiUrl()}/api/daily/submit`, {
