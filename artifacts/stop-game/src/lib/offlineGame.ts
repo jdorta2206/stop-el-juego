@@ -396,7 +396,7 @@ let flushQueue: Promise<void> = Promise.resolve();
 export function flushScoreOutbox(
   submit: (payload: OutboxScorePayload) => Promise<unknown>,
   currentPlayerId?: string,
-): Promise<{ flushed: number; remaining: number }> {
+): Promise<{ flushed: number; remaining: number; recoveryRequired: number }> {
   // Serialize all same-tab requests instead of dropping a second player's
   // flush while the first player's network submission is still in flight.
   const run = () => withOutboxLock(async (write) => {
@@ -453,7 +453,12 @@ export function flushScoreOutbox(
         continue;
       }
     }
-    return { flushed, remaining: readOutbox().length };
+    const remainingEntries = readOutbox();
+    const recoveryRequired = remainingEntries.filter((entry) =>
+      entry.recoveryRequired === "voucher_expired_or_legacy" &&
+      (!currentPlayerId || entry.payload?.playerId === currentPlayerId),
+    ).length;
+    return { flushed, remaining: remainingEntries.length, recoveryRequired };
   });
   const result = flushQueue.then(run, run);
   flushQueue = result.then(() => undefined, () => undefined);
