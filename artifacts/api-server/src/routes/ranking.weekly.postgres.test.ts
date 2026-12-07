@@ -397,7 +397,7 @@ describe("guest weekly ranking against PostgreSQL", () => {
     try {
       const snapshots: Array<{ zone: string; week: string; month: string; weekType: string; monthType: string }> = [];
       for (const zone of ["UTC", "America/Los_Angeles"]) {
-        await client.query("SET TIME ZONE $1", [zone]);
+        await client.query("SELECT set_config('TimeZone', $1, false)", [zone]);
         const result = await client.query(`
           SELECT
             to_char(date_trunc('week', NOW() AT TIME ZONE 'UTC'), 'YYYY-MM-DD HH24:MI:SS.US') AS week_start,
