@@ -255,6 +255,9 @@ export type OutboxEntry = {
   id: string;
   payload: OutboxScorePayload;
   createdAt: number;
+  // A failed submission stays durable but is temporarily skipped so it
+  // cannot block later valid scores in the same player's queue.
+  retryAfter?: number;
 };
 
 function readOutbox(): OutboxEntry[] {
@@ -397,9 +400,11 @@ export function flushScoreOutbox(
     while (true) {
       const cur = readOutbox();
       if (cur.length === 0) break;
-      const nextIndex = currentPlayerId
-        ? cur.findIndex((entry) => entry.payload?.playerId === currentPlayerId)
-        : 0;
+      const now = Date.now();
+      const nextIndex = cur.findIndex((entry) =>
+        (!currentPlayerId || entry.payload?.playerId === currentPlayerId) &&
+        (!Number.isFinite(entry.retryAfter) || (entry.retryAfter ?? 0) <= now),
+      );
       if (nextIndex < 0) break;
       const next = cur[nextIndex];
       // Only current, identity-bound vouchers can authorize an outbox score.
@@ -424,8 +429,16 @@ export function flushScoreOutbox(
         if (!(await write(after.filter((entry) => entry.id !== next.id)))) break;
         flushed++;
       } catch {
-        // Leave the entry in place for the next online retry.
-        break;
+        // Preserve the failed score, but defer its next attempt. This lets
+        // later queued scores proceed instead of letting one rejected or
+        // temporarily failing voucher block the entire player's outbox.
+        const after = readOutbox();
+        const retryAt = Date.now() + 60_000;
+        const deferred = after.map((entry) =>
+          entry.id === next.id ? { ...entry, retryAfter: retryAt } : entry,
+        );
+        if (!(await write(deferred))) break;
+        continue;
       }
     }
     return { flushed, remaining: readOutbox().length };
