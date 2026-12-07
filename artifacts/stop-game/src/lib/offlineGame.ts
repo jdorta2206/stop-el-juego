@@ -433,7 +433,7 @@ export function flushScoreOutbox(
         if (!(await write(deferred))) break;
         continue;
       }
-      const validScoreTokens = scoreTokens;
+      const validScoreTokens = scoreTokens as string[];
       try {
         // Keep the entry durable until the server acknowledges the POST.
         await submit({ ...next.payload, scoreTokens: validScoreTokens, submissionId: next.payload.submissionId ?? next.id });
