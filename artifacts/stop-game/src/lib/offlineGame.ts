@@ -258,6 +258,10 @@ export type OutboxEntry = {
   // A failed submission stays durable but is temporarily skipped so it
   // cannot block later valid scores in the same player's queue.
   retryAfter?: number;
+  // Retain scores whose proof expired or uses an unsupported legacy format.
+  // They must not be submitted to the authoritative ranking, but must not be
+  // silently deleted from the player's local recovery queue either.
+  recoveryRequired?: "voucher_expired_or_legacy";
 };
 
 function readOutbox(): OutboxEntry[] {
@@ -402,26 +406,34 @@ export function flushScoreOutbox(
       if (cur.length === 0) break;
       const now = Date.now();
       const nextIndex = cur.findIndex((entry) =>
+        !entry.recoveryRequired &&
         (!currentPlayerId || entry.payload?.playerId === currentPlayerId) &&
         (!Number.isFinite(entry.retryAfter) || (entry.retryAfter ?? 0) <= now),
       );
       if (nextIndex < 0) break;
       const next = cur[nextIndex];
-      // Only current, identity-bound vouchers can authorize an outbox score.
-      // Expired or legacy vouchers cannot ever succeed; discard them so they do
-      // not permanently block later queued submissions for this player.
-      const validScoreTokens = Array.isArray(next.payload?.scoreTokens)
-        ? next.payload.scoreTokens.filter((token) => {
-            if (typeof token !== "string") return false;
-            const parts = token.split(".");
-            const expiresAt = Number(parts[2]);
-            return parts.length === 9 && Number.isSafeInteger(expiresAt) && expiresAt > Date.now();
-          })
-        : [];
-      if (validScoreTokens.length === 0) {
-        if (!(await write(cur.filter((entry) => entry.id !== next.id)))) break;
+      // Only a complete set of current, identity-bound vouchers can authorize
+      // an outbox score. Never submit a partial set: doing so could silently
+      // lower the score. Preserve expired/legacy entries for explicit recovery.
+      const scoreTokens = next.payload?.scoreTokens;
+      const allTokensCurrent = Array.isArray(scoreTokens) &&
+        scoreTokens.length > 0 &&
+        scoreTokens.every((token) => {
+          if (typeof token !== "string") return false;
+          const parts = token.split(".");
+          const expiresAt = Number(parts[2]);
+          return parts.length === 9 && Number.isSafeInteger(expiresAt) && expiresAt > Date.now();
+        });
+      if (!allTokensCurrent) {
+        const deferred = cur.map((entry) =>
+          entry.id === next.id
+            ? { ...entry, recoveryRequired: "voucher_expired_or_legacy" as const }
+            : entry,
+        );
+        if (!(await write(deferred))) break;
         continue;
       }
+      const validScoreTokens = scoreTokens;
       try {
         // Keep the entry durable until the server acknowledges the POST.
         await submit({ ...next.payload, scoreTokens: validScoreTokens, submissionId: next.payload.submissionId ?? next.id });
