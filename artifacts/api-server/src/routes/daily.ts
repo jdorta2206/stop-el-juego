@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, dailyResultsTable, playerScoresTable } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
-import { verifyClaimedIdentity, requirePlayerIdentity, isLoggedInId, type AuthedRequest } from "../lib/playerAuth";
+import { verifyClaimedIdentity, requirePlayerIdentity, requirePlayerIdentityPreferHeader, isLoggedInId, type AuthedRequest } from "../lib/playerAuth";
 import { sumVerifiedBasePersistent, consumeScoreVoucherJtis, ceilingFromBase } from "../lib/scoreToken";
 import { recordAuthoritativeSeasonEvents } from "./season";
 
@@ -108,7 +108,7 @@ router.get("/status", requirePlayerIdentity, async (req: AuthedRequest, res) => 
 });
 
 // POST /api/daily/submit  → save a player's score for today
-router.post("/submit", requirePlayerIdentity, async (req: AuthedRequest, res) => {
+router.post("/submit", requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
   const { playerId, playerName, score, letter, language, scoreTokens } = req.body;
   if (!playerId || !playerName || score == null || !letter) {
     res.status(400).json({ error: "Missing required fields" });
