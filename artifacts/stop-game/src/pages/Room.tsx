@@ -294,7 +294,7 @@ export default function Room() {
       // If that older HTTP response finishes afterwards, never let React Query
       // roll the room state backwards.
       queryFn: async ({ signal }) => {
-        const incoming = await getRoom(roomCode || "", { signal, ...(player?.id ? { headers: { "x-viewer-id": player.id } } : {}) });
+        const incoming = await getRoom(roomCode || "", { signal, headers: { ...authHeaders(), ...(player?.id ? { "x-viewer-id": player.id } : {}) } });
         const current = queryClient.getQueryData<any>(roomQueryKey);
         const incomingVersion = Number((incoming as any)?.roomVersion);
         const currentVersion = Number(current?.roomVersion);
