@@ -10,7 +10,7 @@ import { recordHalloweenEvent, recordHalloweenScareEvents, getHalloweenEventYear
 import { isHappyHourActiveForTimeZone, isHappyHourActiveForTzOffset, HAPPY_HOUR_MULTIPLIER } from "../lib/happyHour";
 import { isWordValidAsync, HALLOWEEN_CATEGORY_ALIASES } from "./game";
 import { writeLimiter, roomJoinLimiter, halloweenScareLimiter } from "../middlewares/rateLimit";
-import { verifyClaimedIdentity, readPlayerId, readPlayerIdPreferHeader, isLoggedInId, isAuthConfigured } from "../lib/playerAuth";
+import { verifyClaimedIdentity, readPlayerId, readPlayerIdPreferHeader, isLoggedInId, isAuthConfigured, issueRoomEventTicket, readRoomEventTicket } from "../lib/playerAuth";
 import { hasRoomPlayerNameCollision } from "../lib/roomPlayerIdentity";
 import {
   pickBotIdentity,
@@ -2544,9 +2544,42 @@ router.post("/:roomCode/use-card", async (req, res) => {
 //   2. Subscribing to private rooms without being a member (info disclosure).
 //   3. Unbounded fan-out per room (single noisy room could exhaust sockets).
 const MAX_SSE_CLIENTS_PER_ROOM = 200;
+// POST /rooms/:roomCode/events-ticket — mint a narrowly scoped SSE credential.
+// EventSource cannot attach X-Stop-Token, so the long-lived session token must
+// never be placed in its URL. The returned ticket is room-bound and expires quickly.
+router.post("/:roomCode/events-ticket", async (req, res) => {
+  const code = paramStr(req.params.roomCode).toUpperCase();
+  const playerId = readPlayerIdPreferHeader(req);
+  if (!playerId || !await verifyClaimedIdentity(req, playerId)) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+  const [roomRow] = await db.select().from(roomsTable).where(eq(roomsTable.roomCode, code)).limit(1);
+  if (!roomRow) { res.status(404).json({ error: "Room not found" }); return; }
+  const members = parsePlayers(roomRow.playersJson);
+  const isMember = members.some((p: any) => p.playerId === playerId);
+  if ((roomRow as any).isPublic === false && !isMember) {
+    res.status(403).json({ error: "Not a member of this room" });
+    return;
+  }
+  const ticket = issueRoomEventTicket(code, playerId);
+  if (!ticket) { res.status(503).json({ error: "Room events authentication unavailable" }); return; }
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ ticket });
+});
+
 router.get("/:roomCode/events", async (req, res) => {
   const code = paramStr(req.params.roomCode).toUpperCase();
-  const playerId = (req.query["playerId"] as string) || "";
+  const suppliedPlayerId = (req.query["playerId"] as string) || "";
+  const ticketPlayerId = readRoomEventTicket(
+    typeof req.query["ticket"] === "string" ? req.query["ticket"] : undefined,
+    code,
+  );
+  if (req.query["ticket"] && !ticketPlayerId) {
+    res.status(403).json({ error: "Invalid or expired room event ticket" });
+    return;
+  }
+  const playerId = ticketPlayerId ?? suppliedPlayerId;
 
   // 1. Room must exist before we ever touch the in-memory map.
   const [roomRow] = await db.select().from(roomsTable).where(eq(roomsTable.roomCode, code)).limit(1);
@@ -2561,15 +2594,17 @@ router.get("/:roomCode/events", async (req, res) => {
   if ((roomRow as any).isPublic === false && !isMember) {
     res.status(403).json({ error: "Not a member of this room" }); return;
   }
-  if (playerId && isLoggedInId(playerId) && isAuthConfigured()) {
-    // EventSource cannot send custom headers, so authenticate with the signed
-    // httpOnly session cookie via credentials. This applies
-    // to both private and public rooms because public rooms still contain richer
-    // state for authenticated members. Never accept the long-lived session token
-    // through the URL, where it can leak into logs, history, monitoring, or referrers.
+  if (ticketPlayerId && suppliedPlayerId !== ticketPlayerId) {
+    res.status(403).json({ error: "Identity verification failed" });
+    return;
+  }
+  if (!ticketPlayerId && playerId && isLoggedInId(playerId) && isAuthConfigured()) {
+    // Legacy OAuth clients authenticate through the HttpOnly cookie until the
+    // ticket-capable frontend is rolled out.
     const verified = readPlayerId(req);
     if (verified !== playerId) {
-      res.status(403).json({ error: "Identity verification failed" }); return;
+      res.status(403).json({ error: "Identity verification failed" });
+      return;
     }
   }
 
