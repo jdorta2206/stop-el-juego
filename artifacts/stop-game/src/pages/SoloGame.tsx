@@ -402,6 +402,7 @@ export default function SoloGame() {
     void tryFlush().catch(() => {});
     window.addEventListener("online", handleRetry);
     window.addEventListener("stop:guest-session-ready", handleRetry);
+    window.addEventListener("stop:score-outbox-ready", handleRetry);
     return () => {
       cancelled = true;
       window.removeEventListener("online", handleRetry);
@@ -1379,6 +1380,7 @@ export default function SoloGame() {
               bonus: isBonus,
               scoreTokens: leaderboardScoreTokens,
             });
+            window.dispatchEvent(new Event("stop:score-outbox-ready"));
             const queuedMsg =
               lang === "en" ? "Score saved for automatic retry." :
               lang === "pt" ? "Pontuação guardada para nova tentativa automática." :
