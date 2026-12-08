@@ -6,6 +6,14 @@ import { presenceLimiter } from "../middlewares/rateLimit";
 import { readPlayerIdPreferHeader } from "../lib/playerAuth";
 
 const router: IRouter = Router();
+
+function safeAnalyticsDiagnostic(err: unknown): { message: string; code: string } {
+  const error = err as { message?: unknown; code?: unknown } | null;
+  const rawMessage = String(error?.message ?? err ?? "Unknown error");
+  const message = redactClientDiagnostic(rawMessage, 500) ?? "Unknown error";
+  const rawCode = String(error?.code ?? "");
+  return { message, code: /^[A-Z0-9_]{1,40}$/i.test(rawCode) ? rawCode : "UNKNOWN" };
+}
 const PLATFORMS = new Set(["web", "android", "ios"]);
 const TRUSTED_CLIENT_TELEMETRY_EVENTS = new Set([
   "game_lobby_view",
@@ -357,7 +365,8 @@ router.post("/heartbeat", presenceLimiter, async (req, res) => {
     });
     return res.json({ ok: true, platform, appVersion });
   } catch (err) {
-    console.error("[analytics] heartbeat failed; details withheld.");
+    const diagnostic = safeAnalyticsDiagnostic(err);
+    console.error("[analytics] heartbeat failed", JSON.stringify({ requestId: (req as Request & { stopRequestId?: string }).stopRequestId ?? "unknown", ...diagnostic }));
     return res.status(500).json({ error: "Analytics unavailable" });
   }
 });
@@ -478,7 +487,8 @@ router.post("/event", presenceLimiter, async (req, res) => {
   `);
     return res.json({ ok: true });
   } catch (err) {
-    console.error("[analytics] event failed; details withheld.");
+    const diagnostic = safeAnalyticsDiagnostic(err);
+    console.error("[analytics] event failed", JSON.stringify({ requestId: (req as Request & { stopRequestId?: string }).stopRequestId ?? "unknown", ...diagnostic }));
     return res.status(500).json({ error: "Analytics unavailable" });
   }
 });
