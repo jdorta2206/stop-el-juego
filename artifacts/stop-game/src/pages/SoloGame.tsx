@@ -407,6 +407,7 @@ export default function SoloGame() {
       cancelled = true;
       window.removeEventListener("online", handleRetry);
       window.removeEventListener("stop:guest-session-ready", handleRetry);
+      window.removeEventListener("stop:score-outbox-ready", handleRetry);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player?.id]);
