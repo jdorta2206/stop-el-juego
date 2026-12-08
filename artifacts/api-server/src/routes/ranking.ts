@@ -253,7 +253,7 @@ router.get("/weekly", async (req, res) => {
     const participantRows = await db.execute(sql`
       SELECT COUNT(DISTINCT COALESCE(NULLIF(player_id, ''), session_id)) AS count
       FROM public.analytics_events
-      WHERE event_name = 'game_start'
+      WHERE event_name IN ('game_start', 'game_complete')
         AND trusted = TRUE
         AND created_at >= date_trunc('week', NOW() AT TIME ZONE 'UTC')
         AND COALESCE(NULLIF(player_id, ''), session_id) IS NOT NULL
@@ -350,7 +350,7 @@ router.get("/monthly", async (_req, res) => {
     const participantRows = await db.execute(sql`
       SELECT COUNT(DISTINCT COALESCE(NULLIF(player_id, ''), session_id)) AS count
       FROM public.analytics_events
-      WHERE event_name = 'game_start'
+      WHERE event_name IN ('game_start', 'game_complete')
         AND trusted = TRUE
         AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')
         AND COALESCE(NULLIF(player_id, ''), session_id) IS NOT NULL
