@@ -3,7 +3,7 @@ import { randomUUID } from "crypto";
 import { db, pool } from "@workspace/db";
 import { sql } from "drizzle-orm";
 import { presenceLimiter } from "../middlewares/rateLimit";
-import { readPlayerId } from "../lib/playerAuth";
+import { readPlayerIdPreferHeader } from "../lib/playerAuth";
 
 const router: IRouter = Router();
 const PLATFORMS = new Set(["web", "android", "ios"]);
@@ -368,7 +368,7 @@ router.post("/game-start", presenceLimiter, async (req, res) => {
     await ensureAnalyticsReady();
     const body = (req.body ?? {}) as Record<string, unknown>;
     const sessionId = clientAnalyticsSessionId(body) ?? serverSessionId(req, res);
-    const playerId = readPlayerId(req);
+    const playerId = readPlayerIdPreferHeader(req);
     const language = typeof body.language === "string" ? body.language.slice(0, 16) : null;
     const mode = typeof body.mode === "string" ? body.mode.slice(0, 32) : null;
     const appVersion = appVersionFromRequest(req);
