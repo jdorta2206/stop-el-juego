@@ -160,4 +160,20 @@ describe("weekly ranking guest visibility", () => {
       wins: 0,
     });
   });
+  it("counts unique participants from trusted starts and server-confirmed completions", async () => {
+    executeMock
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ count: "3" }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ count: "5" }] });
+
+    const weekly = await fetch(`${baseUrl}/api/ranking/weekly`);
+    expect(weekly.status).toBe(200);
+    expect(await weekly.json()).toMatchObject({ players: [], participantsCount: 3 });
+
+    const monthly = await fetch(`${baseUrl}/api/ranking/monthly`);
+    expect(monthly.status).toBe(200);
+    expect(await monthly.json()).toMatchObject({ players: [], participantsCount: 5 });
+  });
+
 });
