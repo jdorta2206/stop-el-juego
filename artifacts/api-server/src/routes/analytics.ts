@@ -241,7 +241,7 @@ export type AnalyticsRequestContext = {
 export async function getAnalyticsRequestContext(req: Request, res: any): Promise<AnalyticsRequestContext> {
   await ensureAnalyticsReady();
   const sessionId = serverSessionId(req, res);
-  const playerId = readPlayerId(req);
+  const playerId = readPlayerIdPreferHeader(req);
   const platform = platformFromRequest(req);
   const appVersion = appVersionFromRequest(req);
   const body = req.body && typeof req.body === "object" ? req.body as Record<string, unknown> : {};
@@ -337,7 +337,7 @@ router.post("/heartbeat", presenceLimiter, async (req, res) => {
     // OAuth/player identity is always taken from the verified server token.
     // For guests there is no authenticated identity, so only the non-sensitive
     // login-method label "guest" is accepted for analytics classification.
-    const playerId = readPlayerId(req);
+    const playerId = readPlayerIdPreferHeader(req);
     const loginMethod =
       !playerId && body.loginMethod === "guest"
         ? "guest"
@@ -450,7 +450,7 @@ router.post("/client-error", presenceLimiter, async (req, res) => {
       if (typeof value === "number" && Number.isFinite(value) && value >= 0) diagnosticContext[key] = Math.floor(value);
     }
     const sessionId = typeof body.sessionId === "string" ? body.sessionId.slice(0, 128) : null;
-    const playerId = readPlayerId(req);
+    const playerId = readPlayerIdPreferHeader(req);
     const platform = platformFromRequest(req);
     const appVersion = String(req.headers["x-client-version"] ?? "").slice(0, 32) || null;
     const language = typeof body.language === "string" ? body.language.slice(0, 16) : null;
@@ -478,7 +478,7 @@ router.post("/event", presenceLimiter, async (req, res) => {
     const clean = (value: unknown, max: number): string | null => typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null;
     const metadata = body.metadata && typeof body.metadata === "object" ? body.metadata : {};
     const metadataJson = JSON.stringify(sanitizeClientMetadata(metadata)).slice(0, 4000);
-    const playerId = readPlayerId(req);
+    const playerId = readPlayerIdPreferHeader(req);
     const sessionId = clean(body.sessionId, 128) ?? serverSessionId(req, res);
     const trusted = TRUSTED_CLIENT_TELEMETRY_EVENTS.has(eventName);
     await db.execute(sql`
