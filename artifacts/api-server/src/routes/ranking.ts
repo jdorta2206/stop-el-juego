@@ -597,7 +597,16 @@ router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityP
   const oldTotal = existing.length > 0 ? existing[0].totalScore : 0;
   const newTotal = oldTotal + score;
 
-  // The player's day is resolved from the timezone supplied by the device.\n  // This value is used only as a fallback for the first-row creation path;\n  // existing players use the locked, authoritative value below.\n  const playerTimeZoneForNewPlayer = normalizePlayerTimeZone(req.headers["x-stop-timezone"]);\n  const today = new Intl.DateTimeFormat("en-CA", {\n    timeZone: playerTimeZoneForNewPlayer,\n    year: "numeric",\n    month: "2-digit",\n    day: "2-digit",\n  }).format(new Date());
+  // The player's day is resolved from the timezone supplied by the device.
+  // This value is used only as a fallback for the first-row creation path;
+  // existing players use the locked, authoritative value below.
+  const playerTimeZoneForNewPlayer = normalizePlayerTimeZone(req.headers["x-stop-timezone"]);
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: playerTimeZoneForNewPlayer,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
   let authoritativeStreak = existing[0]?.currentStreak ?? 0;
 
   // 🔒 For voucher-backed Solo submissions, the win/loss result must come
