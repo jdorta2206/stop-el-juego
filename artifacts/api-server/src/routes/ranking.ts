@@ -244,7 +244,20 @@ router.get("/weekly", async (req, res) => {
     now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + daysUntilMonday
   ));
 
-  res.json({ players, nextReset: nextReset.toISOString() });
+  // Participation is intentionally separate from the competitive ranking:
+  // a signed player/session can start a game without submitting a verified score.
+  // Count each stable player identity once; anonymous sessions are the fallback.
+  const participantRows = await db.execute(sql`
+    SELECT COUNT(DISTINCT COALESCE(NULLIF(player_id, ''), session_id)) AS count
+    FROM public.analytics_events
+    WHERE event_name = 'game_start'
+      AND trusted = TRUE
+      AND created_at >= date_trunc('week', NOW() AT TIME ZONE 'UTC')
+      AND COALESCE(NULLIF(player_id, ''), session_id) IS NOT NULL
+  `);
+  const participantsCount = Number((participantRows.rows[0] as any)?.count ?? 0);
+
+  res.json({ players, participantsCount, nextReset: nextReset.toISOString() });
 });
 
 // ============================================================
@@ -325,7 +338,17 @@ router.get("/monthly", async (_req, res) => {
   const now = new Date();
   const nextReset = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1));
 
-  res.json({ players, nextReset: nextReset.toISOString() });
+  const participantRows = await db.execute(sql`
+    SELECT COUNT(DISTINCT COALESCE(NULLIF(player_id, ''), session_id)) AS count
+    FROM public.analytics_events
+    WHERE event_name = 'game_start'
+      AND trusted = TRUE
+      AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')
+      AND COALESCE(NULLIF(player_id, ''), session_id) IS NOT NULL
+  `);
+  const participantsCount = Number((participantRows.rows[0] as any)?.count ?? 0);
+
+  res.json({ players, participantsCount, nextReset: nextReset.toISOString() });
 });
 
 // ============================================================
