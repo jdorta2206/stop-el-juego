@@ -652,6 +652,12 @@ const PODIUM_ORDER = [1, 0, 2];
               Agrega amigos desde el ranking global con el botón <UserPlus className="inline w-3 h-3" /> Agregar.
             </p>
           </div>
+        ) : players.length === 0 && filter === "weekly" && Number(weeklyData?.participantsCount ?? 0) > 0 ? (
+          <div role="status" className="p-8 text-center text-white/70 font-bold bg-black/20 rounded-2xl border border-white/10">
+            <CalendarClock className="w-10 h-10 mx-auto mb-3 text-secondary" />
+            <p className="text-lg">Ya han empezado a jugar {Number(weeklyData?.participantsCount ?? 0).toLocaleString()} jugadores esta semana.</p>
+            <p className="mt-2 text-sm text-white/55">Aún no hay puntuaciones verificadas para mostrar. Las partidas de invitados cuentan como participación, pero no se convierten automáticamente en puntos del ranking.</p>
+          </div>
         ) : players.length === 0 && filter === "weekly" ? (
           <div className="p-16 text-center text-white/50 font-bold bg-black/20 rounded-2xl border border-white/10">
             <CalendarClock className="w-12 h-12 mx-auto mb-4 opacity-20" />
@@ -661,6 +667,12 @@ const PODIUM_ORDER = [1, 0, 2];
                lang === "fr" ? "Aucune partie cette semaine. Sois le premier !" :
                "Nadie ha jugado esta semana aún. ¡Sé el primero!"}
             </p>
+          </div>
+        ) : players.length === 0 && filter === "monthly" && Number(monthlyData?.participantsCount ?? 0) > 0 ? (
+          <div role="status" className="p-8 text-center text-white/70 font-bold bg-black/20 rounded-2xl border border-white/10">
+            <Star className="w-10 h-10 mx-auto mb-3 text-secondary" />
+            <p className="text-lg">Ya han empezado a jugar {Number(monthlyData?.participantsCount ?? 0).toLocaleString()} jugadores este mes.</p>
+            <p className="mt-2 text-sm text-white/55">Aún no hay puntuaciones verificadas para mostrar. Las partidas de invitados cuentan como participación, pero no se convierten automáticamente en puntos del ranking.</p>
           </div>
         ) : players.length === 0 && filter === "monthly" ? (
           <div className="p-16 text-center text-white/50 font-bold bg-black/20 rounded-2xl border border-white/10">
