@@ -521,6 +521,26 @@ const PODIUM_ORDER = [1, 0, 2];
           )}
         </div>
 
+        {(filter === "weekly" || filter === "monthly") && (
+          <div className="mx-auto w-full max-w-md rounded-xl border border-white/10 bg-black/20 px-4 py-3 text-center">
+            <p className="text-2xl font-black text-secondary tabular-nums">
+              {Number(filter === "weekly" ? weeklyData?.participantsCount ?? 0 : monthlyData?.participantsCount ?? 0).toLocaleString()}
+            </p>
+            <p className="text-xs font-bold text-white/65">
+              {lang === "en" ? "players who started at least one game" :
+               lang === "pt" ? "jogadores que iniciaram pelo menos uma partida" :
+               lang === "fr" ? "joueurs ayant commencé au moins une partie" :
+               "jugadores que han iniciado al menos una partida"}
+            </p>
+            <p className="mt-1 text-[10px] text-white/35">
+              {lang === "en" ? "Includes guests; participation is separate from verified ranking scores." :
+               lang === "pt" ? "Inclui convidados; participação não equivale a pontos validados." :
+               lang === "fr" ? "Invités inclus ; la participation est distincte des scores validés." :
+               "Incluye invitados; participar no significa tener una puntuación validada en el ranking."}
+            </p>
+          </div>
+        )}
+
         <div className="flex justify-center">
           <div className="bg-black/30 p-1 rounded-full flex gap-1">
             <button

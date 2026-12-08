@@ -25,7 +25,7 @@ export function trackTrustedGameStart(options?: { mode?: string; language?: stri
   if (typeof window === "undefined") return;
   try {
     const appVersion = getAnalyticsClientVersion();
-    const token = (() => { try { return localStorage.getItem("stop_session_token") || sessionStorage.getItem("stop_session_token"); } catch { return null; } })();
+    const token = (() => { try { return sessionStorage.getItem("stop_session_token") || localStorage.getItem("stop_session_token"); } catch { return null; } })();
     // A stable ID makes the one retry safe if the server committed but the
     // response was lost. It is scoped to this logical start, not a score.
     const eventId = typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -66,7 +66,7 @@ export function trackAnalyticsEvent(eventName: string, options?: { mode?: string
     let playerId: string | null = null;
     let loginMethod: string | null = null;
     const appVersion = getAnalyticsClientVersion();
-    const token = (() => { try { return localStorage.getItem("stop_session_token") || sessionStorage.getItem("stop_session_token"); } catch { return null; } })();
+    const token = (() => { try { return sessionStorage.getItem("stop_session_token") || localStorage.getItem("stop_session_token"); } catch { return null; } })();
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const player = JSON.parse(raw);
@@ -92,7 +92,7 @@ export function trackClientError(error: unknown, componentStack?: string | null,
   if (typeof window === "undefined") return;
   try {
     const appVersion = getAnalyticsClientVersion();
-    const token = (() => { try { return localStorage.getItem("stop_session_token") || sessionStorage.getItem("stop_session_token"); } catch { return null; } })();
+    const token = (() => { try { return sessionStorage.getItem("stop_session_token") || localStorage.getItem("stop_session_token"); } catch { return null; } })();
     const value = error instanceof Error ? error : new Error(String(error));
     void fetch(`${window.location.origin}/api/analytics/client-error`, {
       method: "POST",
