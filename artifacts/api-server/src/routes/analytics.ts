@@ -348,7 +348,7 @@ router.post("/heartbeat", presenceLimiter, async (req, res) => {
     await db.execute(sql`
       INSERT INTO public.analytics_sessions (session_id, player_id, login_method, platform, app_version, language, last_seen, started_at)
       VALUES (${sessionId}, ${playerId}, ${loginMethod}, ${platform}, ${appVersion}, ${language}, NOW(), NOW())
-      ON CONFLICT (session_id) DO UPDATE SET player_id = EXCLUDED.player_id, login_method = EXCLUDED.login_method, platform = EXCLUDED.platform, app_version = EXCLUDED.app_version, language = EXCLUDED.language, last_seen = NOW()
+      ON CONFLICT (session_id) DO UPDATE SET player_id = COALESCE(EXCLUDED.player_id, analytics_sessions.player_id), login_method = COALESCE(EXCLUDED.login_method, analytics_sessions.login_method), platform = EXCLUDED.platform, app_version = COALESCE(EXCLUDED.app_version, analytics_sessions.app_version), language = COALESCE(EXCLUDED.language, analytics_sessions.language), last_seen = NOW()
     `);
     await db.transaction(async (tx) => {
       // Serialize the one-time session_start claim per session. The lock is
