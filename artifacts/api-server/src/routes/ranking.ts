@@ -814,6 +814,7 @@ router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityP
       return;
     }
   } else {
+    const scoreTransactionStartedAt = Date.now();
     try {
       player = await db.transaction(async (tx) => {
       const revoked = await tx.execute(sql`
@@ -841,6 +842,7 @@ router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityP
       }
 
       if (!isBonus) {
+        const seasonPlayStartedAt = Date.now();
         await applyAuthoritativeSeasonEventsInTransaction(tx, playerId, [
           { type: "play_game", value: 1 },
           ...(effectiveWon ? [{ type: "win_game", value: 1 }] : []),
@@ -848,6 +850,8 @@ router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityP
           ...(collectionWords.length > 0 ? [{ type: "valid_words", value: collectionWords.length }] : []),
           ...(effectiveMode === "daily" ? [{ type: "daily_done", value: 1 }] : []),
         ]);
+        const seasonPlayElapsedMs = Date.now() - seasonPlayStartedAt;
+        if (seasonPlayElapsedMs >= 150) console.warn("[perf] ranking.scores", JSON.stringify({ phase: "season_progress_play", elapsedMs: seasonPlayElapsedMs }));
       }
 
       if (verified > 0 && voucherJtis.length > 0) {
@@ -874,9 +878,12 @@ router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityP
       authoritativeStreak = lockedStreak;
 
       if (!isBonus) {
+        const seasonStreakStartedAt = Date.now();
         await applyAuthoritativeSeasonEventsInTransaction(tx, playerId, [
           { type: "streak", value: lockedStreak },
         ]);
+        const seasonStreakElapsedMs = Date.now() - seasonStreakStartedAt;
+        if (seasonStreakElapsedMs >= 150) console.warn("[perf] ranking.scores", JSON.stringify({ phase: "season_progress_streak", elapsedMs: seasonStreakElapsedMs }));
       }
 
       let txPlayer;
@@ -1014,6 +1021,8 @@ router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityP
       }
       throw error;
     }
+    const scoreTransactionElapsedMs = Date.now() - scoreTransactionStartedAt;
+    if (scoreTransactionElapsedMs >= 150) console.warn("[perf] ranking.scores", JSON.stringify({ phase: "database_transaction", elapsedMs: scoreTransactionElapsedMs }));
     if (duplicateSubmission) {
       res.status(201).json({
         ...player,
