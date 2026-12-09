@@ -163,6 +163,11 @@ export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMet
   try {
     const storedToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
     if (getUnexpiredGuestTokenId(storedToken) === profile.id) {
+      // A cached credential is already ready; wake any durable guest-owned
+      // score submissions just as the fresh-session path does below.
+      try {
+        window.dispatchEvent(new CustomEvent("stop:guest-session-ready", { detail: { playerId: profile.id } }));
+      } catch {}
       return Promise.resolve(profile.id);
     }
   } catch {}
