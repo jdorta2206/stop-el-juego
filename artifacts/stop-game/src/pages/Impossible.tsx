@@ -7,6 +7,7 @@ import { useT } from "@/i18n/useT";
 import { ensureGuestSession, usePlayer } from "@/hooks/use-player";
 import { getApiUrl, shareText, publicLink, authHeaders } from "@/lib/utils";
 import { recordExternalStat } from "@/hooks/useAchievements";
+import { trackTrustedGameStart } from "@/lib/analyticsClient";
 
 const API = getApiUrl();
 const ROUND_MS = 60000;
@@ -80,6 +81,7 @@ export default function Impossible() {
   }, [phase]);
 
   const start = useCallback(() => {
+    trackTrustedGameStart({ mode: "impossible", language: lang });
     startedAt.current = Date.now();
     setRemaining(ROUND_MS);
     setPhase("playing");
