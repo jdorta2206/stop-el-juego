@@ -346,8 +346,16 @@ export default function SoloGame() {
   useEffect(() => {
     let cancelled = false;
     let flushing = false;
+    let retryRequested = false;
     const tryFlush = async () => {
-      if (flushing || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+      if (flushing) {
+        // An outbox-ready/online event can arrive while an earlier flush is
+        // still checking the queue. Remember it so the newly enqueued score
+        // gets another pass instead of waiting for an unrelated future event.
+        retryRequested = true;
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (!player?.id) return;
       flushing = true;
       try {
@@ -396,6 +404,13 @@ export default function SoloGame() {
         }
       } finally {
         flushing = false;
+        if (retryRequested && !cancelled) {
+          retryRequested = false;
+          // Run one coalesced follow-up pass after the active flush releases
+          // its lock. flushScoreOutbox applies retryAfter to failed entries,
+          // so this cannot create a tight loop on a transient server error.
+          void Promise.resolve().then(() => tryFlush()).catch(() => {});
+        }
       }
     };
     const handleRetry = () => { void tryFlush().catch(() => {}); };

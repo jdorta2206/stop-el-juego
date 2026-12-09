@@ -212,8 +212,14 @@ function ScoreOutboxHandler() {
   useEffect(() => {
     let cancelled = false;
     let flushing = false;
+    let retryRequested = false;
     const tryFlush = async () => {
-      if (flushing || (typeof navigator !== "undefined" && navigator.onLine === false)) return;
+      if (flushing) {
+        // Preserve retry signals received while startup recovery is active.
+        retryRequested = true;
+        return;
+      }
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (!player?.id) return;
       flushing = true;
       try {
@@ -272,6 +278,12 @@ function ScoreOutboxHandler() {
         }
       } finally {
         flushing = false;
+        if (retryRequested && !cancelled) {
+          retryRequested = false;
+          // Coalesce events into one follow-up pass; the outbox enforces
+          // retryAfter for failed submissions.
+          void Promise.resolve().then(() => tryFlush()).catch(() => {});
+        }
       }
     };
     const retry = () => { void tryFlush().catch(() => {}); };
