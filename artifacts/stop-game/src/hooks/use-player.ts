@@ -158,6 +158,14 @@ const guestSessionPromises = new Map<string, Promise<string | null>>();
 export function ensureGuestSession(profile: Pick<PlayerProfile, "id" | "loginMethod">): Promise<string | null> {
   if (!profile.id) return Promise.resolve(null);
   if (isLoggedInId(profile.id)) return Promise.resolve(profile.id);
+  // Reuse the server-issued, tab-scoped credential while it is unexpired.
+  // Route changes and multiple consumers must not mint/renew it repeatedly.
+  try {
+    const storedToken = sessionStorage.getItem(SESSION_TOKEN_KEY);
+    if (getUnexpiredGuestTokenId(storedToken) === profile.id) {
+      return Promise.resolve(profile.id);
+    }
+  } catch {}
   const existingPromise = guestSessionPromises.get(profile.id);
   if (existingPromise) return existingPromise;
 
