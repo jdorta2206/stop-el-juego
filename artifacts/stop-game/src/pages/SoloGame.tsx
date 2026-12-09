@@ -402,10 +402,12 @@ export default function SoloGame() {
     void tryFlush().catch(() => {});
     window.addEventListener("online", handleRetry);
     window.addEventListener("stop:guest-session-ready", handleRetry);
+    window.addEventListener("stop:score-outbox-ready", handleRetry);
     return () => {
       cancelled = true;
       window.removeEventListener("online", handleRetry);
       window.removeEventListener("stop:guest-session-ready", handleRetry);
+      window.removeEventListener("stop:score-outbox-ready", handleRetry);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [player?.id]);
@@ -1359,17 +1361,14 @@ export default function SoloGame() {
         }
       },
       onError: async () => {
-        // 📡 Sin conexión: aparcamos la puntuación en la outbox para
-        // reenviarla cuando vuelva la red (evento `online` o próximo
-        // arranque). Sólo lo hacemos cuando el navegador reporta offline,
-        // para evitar duplicar puntuaciones cuando es un error de servidor
-        // que en realidad sí pudo persistir.
-        if (typeof navigator !== "undefined" && navigator.onLine === false) {
-          // Only server-voucher-backed rounds can be synchronized to the
-          // authoritative ranking. A fully offline game is still playable, but
-          // its locally calculated score has no server proof and stays local.
-          const hasServerProof = leaderboardScoreTokens.length > 0;
-          if (hasServerProof) {
+        // A timeout, dropped response, transient 5xx, or offline transition can
+        // happen after the server has committed the score. Queue every
+        // voucher-backed submission with its original id: the API's
+        // scoreSubmissionClaims makes retries idempotent and prevents double
+        // points. Never queue local-only scores without server proof.
+        const hasServerProof = leaderboardScoreTokens.length > 0;
+        if (hasServerProof) {
+          try {
             await enqueueScoreOutbox({
               submissionId,
               playerId: submittedPlayerId,
@@ -1382,21 +1381,17 @@ export default function SoloGame() {
               bonus: isBonus,
               scoreTokens: leaderboardScoreTokens,
             });
-            const offMsg =
-              lang === "en" ? "Offline — verified rounds will sync when you're back." :
-              lang === "pt" ? "Offline — as rondas verificadas sincronizam quando voltares." :
-              lang === "fr" ? "Hors-ligne — les manches vérifiées seront synchronisées au retour." :
-              "Sin conexión: las rondas verificadas se sincronizarán al volver.";
-            toast({ title: "📡 " + offMsg });
-          } else {
-            const offMsg =
-              lang === "en" ? "Offline — this score stays on this device and won't enter the ranking." :
-              lang === "pt" ? "Offline — esta pontuação fica neste dispositivo e não entra no ranking." :
-              lang === "fr" ? "Hors-ligne — ce score reste sur cet appareil et n'entre pas au classement." :
-              "Sin conexión: esta puntuación queda en este dispositivo y no entra en el ranking.";
-            toast({ title: "📡 " + offMsg });
+            window.dispatchEvent(new Event("stop:score-outbox-ready"));
+            const queuedMsg =
+              lang === "en" ? "Score saved for automatic retry." :
+              lang === "pt" ? "Pontuação guardada para nova tentativa automática." :
+              lang === "fr" ? "Score conservé pour une nouvelle tentative automatique." :
+              "Puntuación conservada para reintentar el guardado automáticamente.";
+            toast({ title: "📡 " + queuedMsg });
+            return;
+          } catch {
+            // Keep the explicit failure visible if durable local storage fails.
           }
-          return;
         }
         const msg =
           lang === "en" ? "Could not save score. Check your connection." :
