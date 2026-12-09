@@ -251,12 +251,12 @@ router.get("/weekly", async (req, res) => {
   let participantsCount = 0;
   try {
     const participantRows = await db.execute(sql`
-      SELECT COUNT(DISTINCT CASE WHEN player_id IS NOT NULL THEN 'player:' || player_id ELSE 'session:' || session_id END) AS count
+      SELECT COUNT(DISTINCT CASE WHEN NULLIF(player_id, '') IS NOT NULL THEN 'player:' || player_id ELSE 'session:' || NULLIF(session_id, '') END) AS count
       FROM public.analytics_events
-      WHERE event_name = 'game_start'
+      WHERE event_name IN ('game_start', 'game_complete')
         AND trusted = TRUE
         AND created_at >= date_trunc('week', NOW() AT TIME ZONE 'UTC')
-        AND COALESCE(NULLIF(player_id, ''), session_id) IS NOT NULL
+        AND COALESCE(NULLIF(player_id, ''), NULLIF(session_id, '')) IS NOT NULL
     `);
     participantsCount = Number((participantRows.rows[0] as any)?.count ?? 0);
   } catch {
@@ -348,12 +348,12 @@ router.get("/monthly", async (_req, res) => {
   let participantsCount = 0;
   try {
     const participantRows = await db.execute(sql`
-      SELECT COUNT(DISTINCT CASE WHEN player_id IS NOT NULL THEN 'player:' || player_id ELSE 'session:' || session_id END) AS count
+      SELECT COUNT(DISTINCT CASE WHEN NULLIF(player_id, '') IS NOT NULL THEN 'player:' || player_id ELSE 'session:' || NULLIF(session_id, '') END) AS count
       FROM public.analytics_events
-      WHERE event_name = 'game_start'
+      WHERE event_name IN ('game_start', 'game_complete')
         AND trusted = TRUE
         AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')
-        AND COALESCE(NULLIF(player_id, ''), session_id) IS NOT NULL
+        AND COALESCE(NULLIF(player_id, ''), NULLIF(session_id, '')) IS NOT NULL
     `);
     participantsCount = Number((participantRows.rows[0] as any)?.count ?? 0);
   } catch {
