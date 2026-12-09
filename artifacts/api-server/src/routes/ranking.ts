@@ -251,7 +251,7 @@ router.get("/weekly", async (req, res) => {
   let participantsCount = 0;
   try {
     const participantRows = await db.execute(sql`
-      SELECT COUNT(DISTINCT CASE WHEN player_id IS NOT NULL THEN 'player:' || player_id ELSE 'session:' || session_id END) AS count
+      SELECT COUNT(DISTINCT CASE WHEN NULLIF(player_id, '') IS NOT NULL THEN 'player:' || player_id ELSE 'session:' || NULLIF(session_id, '') END) AS count
       FROM public.analytics_events
       WHERE event_name = 'game_start'
         AND trusted = TRUE
@@ -348,7 +348,7 @@ router.get("/monthly", async (_req, res) => {
   let participantsCount = 0;
   try {
     const participantRows = await db.execute(sql`
-      SELECT COUNT(DISTINCT CASE WHEN player_id IS NOT NULL THEN 'player:' || player_id ELSE 'session:' || session_id END) AS count
+      SELECT COUNT(DISTINCT CASE WHEN NULLIF(player_id, '') IS NOT NULL THEN 'player:' || player_id ELSE 'session:' || NULLIF(session_id, '') END) AS count
       FROM public.analytics_events
       WHERE event_name = 'game_start'
         AND trusted = TRUE
