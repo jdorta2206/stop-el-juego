@@ -422,11 +422,13 @@ async function applyAuthoritativeSeasonEventsInTransaction(
   const season = seasonRows.rows?.[0];
   if (!season) return;
 
-  // Lock order must match season finalization: season -> player.
-  // Otherwise a rollover can snapshot standings while an event holds the
-  // player lock and is still waiting to enter the season lock.
+  // Share the season lock with other gameplay events so different players
+  // can record progress concurrently. Season finalization takes the exclusive
+  // lock for this same season, so it still waits for in-flight events before
+  // snapshotting standings; the active-season recheck below rejects stale work.
+  // Keep the lock order season -> player to avoid rollover deadlocks.
   await tx.execute(sql`
-    SELECT pg_advisory_xact_lock(${Number(season.id)}::bigint)
+    SELECT pg_advisory_xact_lock_shared(${Number(season.id)}::bigint)
   `);
   const playerLockWaitStartedAt = Date.now();
   await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${playerId}, 0))`);
