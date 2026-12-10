@@ -129,9 +129,9 @@ router.get("/", authLimiter, basicAuth, async (req, res) => {
       observed AS (
         SELECT s.session_id, s.player_id, s.last_seen,
           CASE
+            WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'guest'
             WHEN s.login_method IN ('google','gmail') OR s.player_id LIKE 'google_%' THEN 'google'
             WHEN s.login_method = 'facebook' OR s.player_id LIKE 'fb_%' THEN 'facebook'
-            WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'guest'
             ELSE 'account'
           END AS method
         FROM public.analytics_sessions s
