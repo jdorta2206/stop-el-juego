@@ -1245,8 +1245,12 @@ async function purgeStaleRooms() {
     );
     for (const room of staleFinished) {
       const players = parsePlayers(room.playersJson);
-      const eligible = players.filter((p: any) => p && !p.isBot && p.playerId && p.loginMethod !== "guest");
-      if (eligible.length === 0) {
+      // Core leaderboard settlement includes every human with a verified player identity,
+      // including guests. Never delete the room while any core result is still recoverable.
+      const coreEligible = players.filter((p: any) => p && !p.isBot && p.playerId);
+      // Season/Halloween rewards intentionally remain registered-player-only.
+      const auxiliaryEligible = coreEligible.filter((p: any) => p.loginMethod !== "guest");
+      if (coreEligible.length === 0) {
         await db.delete(roomsTable).where(eq(roomsTable.id, room.id));
         continue;
       }
@@ -1254,11 +1258,10 @@ async function purgeStaleRooms() {
         SELECT player_id FROM multiplayer_settlement_claims WHERE room_id = ${room.id}
       `);
       const claimedIds = new Set((claimRows.rows ?? []).map((row: any) => String(row.player_id)));
-      if (!eligible.every((p: any) => claimedIds.has(String(p.playerId)))) continue;
+      if (!coreEligible.every((p: any) => claimedIds.has(String(p.playerId)))) continue;
 
-      // A finished room is deletable only after BOTH auxiliary settlement effects
-      // have durable completion markers. This preserves the room as recovery data
-      // if Season/Halloween failed after the core leaderboard transaction.
+      // A finished room is deletable only after core settlement for everyone and
+      // auxiliary effects for registered players. Guest auxiliary claims are not expected.
       const auxRows = await db.execute(sql`
         SELECT player_id, effect FROM multiplayer_settlement_aux_claims WHERE room_id = ${room.id}
       `);
@@ -1268,7 +1271,7 @@ async function purgeStaleRooms() {
         set.add(String(row.effect));
         auxByPlayer.set(String(row.player_id), set);
       }
-      const auxComplete = eligible.every((p: any) => {
+      const auxComplete = auxiliaryEligible.every((p: any) => {
         const effects = auxByPlayer.get(String(p.playerId));
         return effects?.has("season") && effects?.has("halloween");
       });
