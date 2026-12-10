@@ -883,19 +883,6 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
         }
       }
 
-      if (!isBonus) {
-        const seasonPlayStartedAt = Date.now();
-        await applyAuthoritativeSeasonEventsInTransaction(tx, playerId, [
-          { type: "play_game", value: 1 },
-          ...(effectiveWon ? [{ type: "win_game", value: 1 }] : []),
-          { type: "round_score", value: score },
-          ...(collectionWords.length > 0 ? [{ type: "valid_words", value: collectionWords.length }] : []),
-          ...(effectiveMode === "daily" ? [{ type: "daily_done", value: 1 }] : []),
-        ]);
-        const seasonPlayElapsedMs = Date.now() - seasonPlayStartedAt;
-        if (seasonPlayElapsedMs >= 150) console.warn("[perf] ranking.scores", JSON.stringify({ phase: "season_progress_play", elapsedMs: seasonPlayElapsedMs }));
-      }
-
       if (verified > 0 && voucherJtis.length > 0) {
         await consumeScoreVoucherJtis(tx, voucherJtis);
       }
@@ -920,12 +907,17 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
       authoritativeStreak = lockedStreak;
 
       if (!isBonus) {
-        const seasonStreakStartedAt = Date.now();
+        const seasonProgressStartedAt = Date.now();
         await applyAuthoritativeSeasonEventsInTransaction(tx, playerId, [
+          { type: "play_game", value: 1 },
+          ...(effectiveWon ? [{ type: "win_game", value: 1 }] : []),
+          { type: "round_score", value: score },
+          ...(collectionWords.length > 0 ? [{ type: "valid_words", value: collectionWords.length }] : []),
+          ...(effectiveMode === "daily" ? [{ type: "daily_done", value: 1 }] : []),
           { type: "streak", value: lockedStreak },
         ]);
-        const seasonStreakElapsedMs = Date.now() - seasonStreakStartedAt;
-        if (seasonStreakElapsedMs >= 150) console.warn("[perf] ranking.scores", JSON.stringify({ phase: "season_progress_streak", elapsedMs: seasonStreakElapsedMs }));
+        const seasonProgressElapsedMs = Date.now() - seasonProgressStartedAt;
+        if (seasonProgressElapsedMs >= 150) console.warn("[perf] ranking.scores", JSON.stringify({ phase: "season_progress_combined", elapsedMs: seasonProgressElapsedMs }));
       }
 
       let txPlayer;
