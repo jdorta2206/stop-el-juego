@@ -127,7 +127,25 @@ app.use("/api", (req, res, next) => {
   return res.status(503).json({ error: "Service is starting", status: "starting" });
 });
 
-app.use("/api", generalLimiter);
+const timedScoreGeneralLimiter: express.RequestHandler = (req, res, next) => {
+  if (req.method !== "POST" || req.path !== "/ranking/scores") {
+    return generalLimiter(req, res, next);
+  }
+  const startedAt = Date.now();
+  return generalLimiter(req, res, (error?: unknown) => {
+    const elapsedMs = Date.now() - startedAt;
+    if (elapsedMs >= 25) {
+      console.warn("[perf] ranking.scores", JSON.stringify({
+        phase: "middleware_general_limiter",
+        elapsedMs,
+        requestId: (req as express.Request & { stopRequestId?: string }).stopRequestId ?? "unknown",
+      }));
+    }
+    next(error);
+  });
+};
+
+app.use("/api", timedScoreGeneralLimiter);
 app.use("/api", router);
 app.use("/test/analytics", adminAnalytics);
 app.use("/test/health", adminHealth);

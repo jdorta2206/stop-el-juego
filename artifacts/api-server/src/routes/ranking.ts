@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type RequestHandler } from "express";
 import crypto from "crypto";
 import { db } from "@workspace/db";
 import { playerScoresTable, gameHistoryTable, pushSubscriptionsTable, scoreBonusClaimsTable, scoreSubmissionClaimsTable } from "@workspace/db";
@@ -56,6 +56,48 @@ export async function lookupPlayerTzOffset(playerId: string): Promise<number | n
 }
 
 const router: IRouter = Router();
+
+function timedScoreMiddleware(name: string, middleware: RequestHandler): RequestHandler {
+  return (req, res, next) => {
+    const startedAt = Date.now();
+    let continued = false;
+    const continueRequest = (error?: unknown) => {
+      continued = true;
+      const elapsedMs = Date.now() - startedAt;
+      if (elapsedMs >= 25) {
+        console.warn("[perf] ranking.scores", JSON.stringify({
+          phase: `middleware_${name}`,
+          elapsedMs,
+          requestId: (req as Request & { stopRequestId?: string }).stopRequestId ?? "unknown",
+        }));
+      }
+      next(error);
+    };
+
+    try {
+      const result = middleware(req, res, continueRequest);
+      void Promise.resolve(result).then(() => {
+        // Authentication can reject a request by sending 401/503 without calling next().
+        if (!continued) {
+          const elapsedMs = Date.now() - startedAt;
+          if (elapsedMs >= 25) {
+            console.warn("[perf] ranking.scores", JSON.stringify({
+              phase: `middleware_${name}`,
+              elapsedMs,
+              requestId: (req as Request & { stopRequestId?: string }).stopRequestId ?? "unknown",
+            }));
+          }
+        }
+      }).catch(next);
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+const timedScoreLimiter = timedScoreMiddleware("score_limiter", scoreLimiter);
+const timedGuestTrafficLimiter = timedScoreMiddleware("guest_traffic_limiter", guestTrafficLimiter);
+const timedScoreIdentity = timedScoreMiddleware("identity_verification", requirePlayerIdentityPreferHeader);
 
 const LEVEL_THRESHOLDS = [
   0, 100, 250, 450, 700, 1000, 1400, 1900, 2500, 3200,
@@ -493,7 +535,7 @@ router.get("/profile/:playerId", async (req, res) => {
 // ============================================================
 // POST /scores
 // ============================================================
-router.post("/scores", scoreLimiter, guestTrafficLimiter, requirePlayerIdentityPreferHeader, async (req: AuthedRequest, res) => {
+router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreIdentity, async (req: AuthedRequest, res) => {
   const perfStartedAt = Date.now();
   let perfPhaseStartedAt = perfStartedAt;
   const logSlowPhase = (phase: string) => {
