@@ -1128,7 +1128,9 @@ async function sweepStuckRooms() {
     }
     for (const room of finishedRooms) {
       const players = parsePlayers(room.playersJson);
-      const eligible = players.filter((p: any) => p && !p.isBot && p.playerId && p.loginMethod !== "guest");
+      // Core leaderboard recovery includes every human with a verified player identity, guests included.
+      // Auxiliary Season/Halloween recovery remains guest-excluded.
+      const eligible = players.filter((p: any) => p && !p.isBot && p.playerId);
       if (eligible.length === 0) continue;
 
       const claimedIds = claimedByRoom.get(room.id) ?? new Set<string>();
