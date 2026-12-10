@@ -492,12 +492,12 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
       observed AS (
         SELECT s.session_id, s.player_id, s.last_seen,
           CASE
+            WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'guest'
             WHEN s.player_id LIKE 'google_%' THEN 'google'
             WHEN s.player_id LIKE 'fb_%' THEN 'facebook'
             WHEN s.player_id LIKE 'apple_%' THEN 'apple'
             WHEN s.player_id LIKE 'ig_%' THEN 'instagram'
             WHEN s.player_id LIKE 'tt_%' THEN 'tiktok'
-            WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'guest'
             ELSE 'account'
           END AS method
         FROM analytics_sessions s
@@ -516,12 +516,13 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
     const platformMethodsPromise = (async () => { return (await executePanelQuery(sql`
       SELECT
         CASE WHEN s.platform = 'android' THEN 'android' WHEN s.platform = 'ios' THEN 'ios' ELSE 'web' END AS platform,
-        CASE WHEN s.player_id LIKE 'google_%' THEN 'google'
+        CASE WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'guest'
+             WHEN s.player_id LIKE 'google_%' THEN 'google'
              WHEN s.player_id LIKE 'fb_%' THEN 'facebook'
              WHEN s.player_id LIKE 'apple_%' THEN 'apple'
              WHEN s.player_id LIKE 'ig_%' THEN 'instagram'
              WHEN s.player_id LIKE 'tt_%' THEN 'tiktok'
-             WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'guest' ELSE 'account' END AS method,
+             ELSE 'account' END AS method,
         COUNT(DISTINCT CASE WHEN s.player_id IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || s.session_id END) FILTER (WHERE s.last_seen >= NOW() - INTERVAL '90 seconds')::int AS active,
         COUNT(DISTINCT CASE WHEN s.player_id IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || s.session_id END)::int AS unique_users,
         COUNT(*)::int AS sessions
