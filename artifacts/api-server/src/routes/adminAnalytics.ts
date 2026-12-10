@@ -129,10 +129,10 @@ router.get("/", authLimiter, basicAuth, async (req, res) => {
       observed AS (
         SELECT s.session_id, s.player_id, s.last_seen,
           CASE
+            WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'guest'
             WHEN s.login_method IN ('google','gmail') OR s.player_id LIKE 'google_%' THEN 'google'
             WHEN s.login_method = 'facebook' OR s.player_id LIKE 'fb_%' THEN 'facebook'
-            WHEN s.player_id IS NOT NULL THEN 'account'
-            ELSE 'guest'
+            ELSE 'account'
           END AS method
         FROM public.analytics_sessions s
         WHERE s.started_at >= date_trunc('day', NOW() AT TIME ZONE 'Europe/Madrid') AT TIME ZONE 'Europe/Madrid'
@@ -176,7 +176,7 @@ router.get("/", authLimiter, basicAuth, async (req, res) => {
     const activeSessions = await db.execute(sql`
       SELECT
         s.player_id,
-        COALESCE(ps.player_name, CASE WHEN s.player_id IS NULL THEN 'Invitado' ELSE 'Cuenta registrada' END) AS player_name,
+        COALESCE(ps.player_name, CASE WHEN s.player_id IS NULL OR s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' THEN 'Invitado' ELSE 'Cuenta registrada' END) AS player_name,
         s.platform,
         s.app_version,
         s.language,
@@ -187,7 +187,7 @@ router.get("/", authLimiter, basicAuth, async (req, res) => {
           WHEN s.player_id LIKE 'apple_%' THEN 'Apple'
           WHEN s.player_id LIKE 'ig_%' THEN 'Instagram'
           WHEN s.player_id LIKE 'tt_%' THEN 'TikTok'
-          WHEN s.player_id IS NULL THEN 'Invitado'
+          WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'Invitado'
           WHEN s.player_id IS NOT NULL THEN 'Cuenta'
           ELSE 'Sin identificar'
         END AS login_method

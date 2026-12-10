@@ -268,11 +268,11 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
     const retentionKpisPromise = (async () => { return (
       await executePanelQuery(sql`
         SELECT
-          COUNT(DISTINCT CASE WHEN s.last_seen >= ${MADRID_TODAY_UTC} THEN CASE WHEN s.player_id IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || s.session_id END END)::int AS dau,
-          COUNT(DISTINCT CASE WHEN s.last_seen >= NOW() - INTERVAL '7 days' THEN CASE WHEN s.player_id IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || s.session_id END END)::int AS wau,
-          COUNT(DISTINCT CASE WHEN s.last_seen >= NOW() - INTERVAL '30 days' THEN CASE WHEN s.player_id IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || s.session_id END END)::int AS mau,
-          COUNT(DISTINCT CASE WHEN s.last_seen >= NOW() - INTERVAL '7 days' AND s.player_id IS NOT NULL THEN s.player_id END)::int AS account_active_7d,
-          COUNT(DISTINCT CASE WHEN s.last_seen >= NOW() - INTERVAL '7 days' AND s.player_id IS NULL THEN s.session_id END)::int AS guest_active_7d
+          COUNT(DISTINCT CASE WHEN s.last_seen >= ${MADRID_TODAY_UTC} THEN CASE WHEN NULLIF(s.player_id, '') IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || NULLIF(s.session_id, '') END END)::int AS dau,
+          COUNT(DISTINCT CASE WHEN s.last_seen >= NOW() - INTERVAL '7 days' THEN CASE WHEN NULLIF(s.player_id, '') IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || NULLIF(s.session_id, '') END END)::int AS wau,
+          COUNT(DISTINCT CASE WHEN s.last_seen >= NOW() - INTERVAL '30 days' THEN CASE WHEN NULLIF(s.player_id, '') IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || NULLIF(s.session_id, '') END END)::int AS mau,
+          COUNT(DISTINCT CASE WHEN s.last_seen >= NOW() - INTERVAL '7 days' AND NULLIF(s.player_id, '') IS NOT NULL AND s.login_method IS DISTINCT FROM 'guest' AND left(s.player_id, 6) <> 'guest_' THEN s.player_id END)::int AS account_active_7d,
+          COUNT(DISTINCT CASE WHEN s.last_seen >= NOW() - INTERVAL '7 days' AND (NULLIF(s.player_id, '') IS NULL OR s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_') THEN CASE WHEN NULLIF(s.player_id, '') IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || NULLIF(s.session_id, '') END END)::int AS guest_active_7d
         FROM analytics_sessions s
         WHERE s.last_seen >= NOW() - INTERVAL '30 days'
       `)
@@ -332,7 +332,8 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
         FROM (
           SELECT player_id, MAX(last_seen) AS last_seen
           FROM analytics_sessions
-          WHERE player_id IS NOT NULL AND player_id NOT LIKE 'bot_%'
+          WHERE NULLIF(player_id, '') IS NOT NULL AND player_id NOT LIKE 'bot_%'
+            AND left(player_id, 6) <> 'guest_'
           GROUP BY player_id
         ) x
       `)
@@ -468,15 +469,15 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
       `)
     ).rows as Record<string, unknown>[]; })();
     const activeSessionsPromise = (async () => { return (await executePanelQuery(sql`
-      SELECT s.player_id, COALESCE(ps.player_name, CASE WHEN s.player_id IS NULL THEN 'Invitado' ELSE 'Cuenta registrada' END) AS player_name,
+      SELECT s.player_id, COALESCE(ps.player_name, CASE WHEN s.player_id IS NULL OR s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' THEN 'Invitado' ELSE 'Cuenta registrada' END) AS player_name,
              s.platform, s.app_version, s.language, s.last_seen,
              CASE
-               WHEN s.player_id LIKE 'google_%' THEN 'Google / Gmail'
+                WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'Invitado'
+                WHEN s.player_id LIKE 'google_%' THEN 'Google / Gmail'
                WHEN s.player_id LIKE 'fb_%' THEN 'Facebook'
                WHEN s.player_id LIKE 'apple_%' THEN 'Apple'
                WHEN s.player_id LIKE 'ig_%' THEN 'Instagram'
                WHEN s.player_id LIKE 'tt_%' THEN 'TikTok'
-               WHEN s.player_id IS NULL THEN 'Invitado'
                ELSE 'Cuenta'
              END AS login_method
       FROM analytics_sessions s
@@ -491,13 +492,13 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
       observed AS (
         SELECT s.session_id, s.player_id, s.last_seen,
           CASE
+            WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'guest'
             WHEN s.player_id LIKE 'google_%' THEN 'google'
             WHEN s.player_id LIKE 'fb_%' THEN 'facebook'
             WHEN s.player_id LIKE 'apple_%' THEN 'apple'
             WHEN s.player_id LIKE 'ig_%' THEN 'instagram'
             WHEN s.player_id LIKE 'tt_%' THEN 'tiktok'
-            WHEN s.player_id IS NOT NULL THEN 'account'
-            ELSE 'guest'
+            ELSE 'account'
           END AS method
         FROM analytics_sessions s
         WHERE s.started_at >= NOW() - INTERVAL '24 hours'
@@ -515,12 +516,13 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
     const platformMethodsPromise = (async () => { return (await executePanelQuery(sql`
       SELECT
         CASE WHEN s.platform = 'android' THEN 'android' WHEN s.platform = 'ios' THEN 'ios' ELSE 'web' END AS platform,
-        CASE WHEN s.player_id LIKE 'google_%' THEN 'google'
+        CASE WHEN s.login_method = 'guest' OR left(s.player_id, 6) = 'guest_' OR s.player_id IS NULL THEN 'guest'
+             WHEN s.player_id LIKE 'google_%' THEN 'google'
              WHEN s.player_id LIKE 'fb_%' THEN 'facebook'
              WHEN s.player_id LIKE 'apple_%' THEN 'apple'
              WHEN s.player_id LIKE 'ig_%' THEN 'instagram'
              WHEN s.player_id LIKE 'tt_%' THEN 'tiktok'
-             WHEN s.player_id IS NOT NULL THEN 'account' ELSE 'guest' END AS method,
+             ELSE 'account' END AS method,
         COUNT(DISTINCT CASE WHEN s.player_id IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || s.session_id END) FILTER (WHERE s.last_seen >= NOW() - INTERVAL '90 seconds')::int AS active,
         COUNT(DISTINCT CASE WHEN s.player_id IS NOT NULL THEN 'player:' || s.player_id ELSE 'session:' || s.session_id END)::int AS unique_users,
         COUNT(*)::int AS sessions
