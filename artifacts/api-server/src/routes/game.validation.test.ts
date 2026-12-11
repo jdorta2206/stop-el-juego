@@ -50,6 +50,13 @@ describe("game word language validation", () => {
     expect(isWordValid("abeja", "B", "animal", "es")).toBe(false);
   });
 
+  it("requires an exact closed-category dictionary match and rejects arbitrary suffixes", () => {
+    expect(isWordValid("ñuñuñu", "Ñ", "animal", "es")).toBe(false);
+    expect(isWordValid("rosarioxyz", "R", "color", "es")).toBe(false);
+    expect(isWordValid("rosado", "R", "color", "es")).toBe(true);
+    expect(isWordValid("pez espada", "P", "animal", "es")).toBe(true);
+  });
+
   it("does not fall back to Spanish when the requested language is unsupported", () => {
     expect(getAiWord("A", "animal", "de")).toBe("");
     expect(isWordValid("azul", "A", "color", "de")).toBe(false);

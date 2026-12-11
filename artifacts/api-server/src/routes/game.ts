@@ -1455,8 +1455,7 @@ export function isWordValid(word: string, letter: string, category: string, lang
   // Strict: word must match (or be a variation of) a dictionary entry.
   return categoryWords.some(w => {
     const nw = normalizeWord(w);
-    return nw === normalizedWord ||
-      normalizedWord.startsWith(nw);     // e.g. "rosado" starts with "rosa" ✓
+    return nw === normalizedWord;
   });
 }
 
