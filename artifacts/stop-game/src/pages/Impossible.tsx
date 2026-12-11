@@ -81,12 +81,18 @@ export default function Impossible() {
   }, [phase]);
 
   const start = useCallback(() => {
-    trackTrustedGameStart({ mode: "impossible" });
+    // Ensure the start event carries the same signed identity as the result.
+    // Do not delay gameplay while this best-effort telemetry prerequisite runs.
+    if (player) {
+      void ensureGuestSession(player).then((signedPlayerId) => {
+        if (signedPlayerId) trackTrustedGameStart({ mode: "impossible" });
+      });
+    }
     startedAt.current = Date.now();
     setRemaining(ROUND_MS);
     setPhase("playing");
     setTimeout(() => inputRef.current?.focus(), 50);
-  }, []);
+  }, [player]);
 
   const submit = useCallback(async (w: string, surrendered: boolean) => {
     if (!player) return;
