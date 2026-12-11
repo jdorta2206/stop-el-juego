@@ -124,6 +124,22 @@ describe("guest weekly ranking against PostgreSQL", () => {
       )
     `);
     await pool.query(`CREATE TABLE IF NOT EXISTS revoked_player_ids (player_id text PRIMARY KEY, revoked_at timestamp NOT NULL DEFAULT NOW())`);
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS public.analytics_events (
+        id serial PRIMARY KEY,
+        event_name text NOT NULL,
+        player_id text,
+        session_id text,
+        platform text NOT NULL DEFAULT 'web',
+        app_version text,
+        language text,
+        mode text,
+        ai_difficulty text,
+        metadata_json text NOT NULL DEFAULT '{}',
+        trusted boolean NOT NULL DEFAULT FALSE,
+        created_at timestamp NOT NULL DEFAULT NOW()
+      )
+    `);
     await pool.query(`CREATE TABLE IF NOT EXISTS score_voucher_uses (jti text PRIMARY KEY, expires_at timestamp NOT NULL, used_at timestamp NOT NULL DEFAULT NOW())`);
     await pool.query(`
       CREATE TABLE IF NOT EXISTS score_submission_claims (
