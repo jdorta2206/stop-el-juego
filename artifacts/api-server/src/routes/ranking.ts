@@ -746,7 +746,9 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
   let duplicateSubmission = false;
   if (isBonus) {
     let bonusAccountDeleted = false;
-    const bonusResult = await db.transaction(async (tx) => {
+    let bonusResult;
+    try {
+      bonusResult = await db.transaction(async (tx) => {
       const revoked = await tx.execute(sql`
         SELECT 1 FROM revoked_player_ids WHERE player_id = ${playerId} LIMIT 1
       `);
@@ -846,7 +848,11 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
         won: effectiveWon,
       });
       return created;
-    });
+      });
+    } catch (error) {
+      recordRankingRejection("score_persistence_error");
+      throw error;
+    }
 
     if (bonusAccountDeleted) {
       recordRankingRejection("other_validation");
