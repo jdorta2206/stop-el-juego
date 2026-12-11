@@ -706,19 +706,35 @@ const PODIUM_ORDER = [1, 0, 2];
               const periodEntry =
                 filter === "weekly" ? weeklyMe :
                 filter === "monthly" ? monthlyMe : null;
+              // When the private period endpoint and public list contain the
+              // same player, use the public row if their totals disagree so the
+              // highlighted card can never contradict that player's table row.
+              const hasMatchingPublicEntry = Boolean(
+                periodEntry?.playerId &&
+                myEntry?.playerId === periodEntry.playerId
+              );
+              const privatePeriodEntryIsConsistent =
+                !hasMatchingPublicEntry ||
+                Number(periodEntry?.totalScore ?? 0) === Number(myEntry?.totalScore ?? 0);
+              const usePrivatePeriodEntry =
+                (filter === "weekly" || filter === "monthly") &&
+                Number(periodEntry?.gamesPlayed ?? 0) > 0 &&
+                privatePeriodEntryIsConsistent;
               const displayEntry =
-                filter === "weekly" && periodEntry?.gamesPlayed > 0
+                usePrivatePeriodEntry
                   ? periodEntry
-                  : filter === "monthly" && periodEntry?.gamesPlayed > 0
-                    ? periodEntry
-                    : myEntry && myRank && myRank > 3
-                      ? myEntry
-                      : filter === "global"
-                        ? myFallbackEntry
-                        : null;
+                  : myEntry && myRank && myRank > 3
+                    ? myEntry
+                    : filter === "global"
+                      ? myFallbackEntry
+                      : null;
               const displayRank =
                 filter === "weekly" || filter === "monthly"
-                  ? periodEntry?.rank ?? (myRank && myRank > 3 ? myRank : null)
+                  ? usePrivatePeriodEntry
+                    ? periodEntry?.rank ?? (myRank && myRank > 3 ? myRank : null)
+                    : myRank && myRank > 3
+                      ? myRank
+                      : null
                   : myRank && myRank > 3
                     ? myRank
                     : myFallbackEntry?.globalRank ?? null;
