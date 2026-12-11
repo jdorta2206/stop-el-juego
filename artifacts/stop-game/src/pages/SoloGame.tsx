@@ -643,7 +643,18 @@ export default function SoloGame() {
     halloweenAnswerScareRoundRef.current = null;
     setHalloweenScare(null);
     // A logical game starts only on a fresh game. Subsequent rounds use startGame(false).
-    if (newGame) trackTrustedGameStart({ mode: gameMode, language: getCurrentLang() });
+    // For guests, wait for the server-issued identity token before recording
+    // the start so it is attributed to the same player as the saved result.
+    // This is telemetry-only: the game itself starts immediately.
+    if (newGame) {
+      if (player) {
+        void ensureGuestSession(player).then((signedPlayerId) => {
+          if (signedPlayerId) trackTrustedGameStart({ mode: gameMode, language: getCurrentLang() });
+        });
+      } else {
+        trackTrustedGameStart({ mode: gameMode, language: getCurrentLang() });
+      }
+    }
     // Snapshot the tutorial state at the moment the player presses Play so
     // the rules of the round are stable until it ends.
     const tutorialNow = ftue.isInTutorial && !isDailyMode;
