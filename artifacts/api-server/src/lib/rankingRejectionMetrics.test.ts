@@ -6,20 +6,20 @@ describe("ranking rejection metrics", () => {
     vi.restoreAllMocks();
   });
 
-  it("counts rejection reasons without including request or player data", () => {
+  it.each([
+    "score_voucher_required",
+    "invalid_score_voucher",
+    "other_validation",
+    "request_validation",
+    "score_persistence_error",
+  ] as const)("increments the %s counter and logs only aggregate data", (reason) => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const before = getRankingRejectionCounts();
-    const previous = before.score_voucher_required ?? 0;
+    const previous = getRankingRejectionCounts()[reason] ?? 0;
 
-    expect(recordRankingRejection("score_voucher_required")).toBe(previous + 1);
-    expect(recordRankingRejection("score_voucher_required")).toBe(previous + 2);
-    expect(recordRankingRejection("invalid_score_voucher")).toBe(
-      (before.invalid_score_voucher ?? 0) + 1,
-    );
-
-    expect(warn).toHaveBeenCalledTimes(3);
+    expect(recordRankingRejection(reason)).toBe(previous + 1);
+    expect(warn).toHaveBeenCalledOnce();
     expect(warn.mock.calls[0][0]).toBe("[ranking.rejection]");
-    expect(warn.mock.calls[0][1]).toContain('"reason":"score_voucher_required"');
-    expect(warn.mock.calls[0][1]).not.toContain("playerId");
+    expect(warn.mock.calls[0][1]).toBe(JSON.stringify({ reason, count: previous + 1 }));
+    expect(warn.mock.calls[0][1]).not.toMatch(/playerId|sessionId|token|ipAddress/i);
   });
 });
