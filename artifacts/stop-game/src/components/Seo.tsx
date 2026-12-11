@@ -13,7 +13,7 @@ export interface SeoProps {
   jsonLd?: Record<string, unknown> | Record<string, unknown>[];
 }
 
-const SITE = "https://stopjuegodepalabras.com";
+const SITE = "https://www.stopjuegodepalabras.com";
 const DEFAULT_IMAGE = `${SITE}/icon-512.png`;
 
 export function Seo(props: SeoProps) {
