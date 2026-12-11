@@ -4,7 +4,7 @@ import { db } from "@workspace/db";
 import { playerScoresTable, gameHistoryTable, pushSubscriptionsTable, scoreBonusClaimsTable, scoreSubmissionClaimsTable } from "@workspace/db";
 import { eq, desc, sql } from "drizzle-orm";
 import { sendPushToPlayer } from "../lib/pushHelper";
-import { getAnalyticsSessionId, recordTrustedAnalyticsEvent } from "./analytics";
+import { getAnalyticsSessionId } from "./analytics";
 import { resolveCosmetic } from "../lib/inventoryCatalog";
 import { SubmitScoreBody, GetLeaderboardQueryParams } from "@workspace/api-zod";
 import { scoreLimiter, guestTrafficLimiter } from "../middlewares/rateLimit";
@@ -1017,6 +1017,22 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
         won: effectiveWon,
       });
 
+      // A committed game history row must always have its trusted completion event.
+      const analyticsUserAgent = String(req.headers["user-agent"] ?? "").toLowerCase();
+      const analyticsPlatform =
+        String(req.headers["x-client-twa"] ?? "") === "1" || /android/.test(analyticsUserAgent)
+          ? "android"
+          : /iphone|ipad|ipod/.test(analyticsUserAgent)
+            ? "ios"
+            : "web";
+      await tx.execute(sql`
+        INSERT INTO public.analytics_events
+          (event_name, player_id, session_id, platform, mode, metadata_json, trusted)
+        VALUES
+          ('game_complete', ${playerId}, ${getAnalyticsSessionId(req, res)}, ${analyticsPlatform},
+           ${effectiveMode}, '{"source":"server_score_submission"}', TRUE)
+      `);
+
       // Keep voucher-backed collection words in the same transaction as the score.
       if (!isBonus && verified > 0 && scoreTokens) {
         const tokenSetHash = bonusTokenSetHash(playerId, scoreTokens);
@@ -1120,17 +1136,6 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
     );
   }
 
-  if (!isBonus) {
-    void recordTrustedAnalyticsEvent({
-      eventName: "game_complete",
-      playerId,
-      sessionId: getAnalyticsSessionId(req, res),
-      mode: effectiveMode,
-      metadata: { source: "server_score_submission" },
-    }).catch((err) => console.error("[analytics] trusted game_complete failed:", err));
-
-
-  }
 
   const totalElapsedMs = Date.now() - perfStartedAt;
   if (totalElapsedMs >= 500) console.warn("[perf] ranking.scores", JSON.stringify({ phase: "total", elapsedMs: totalElapsedMs }));
