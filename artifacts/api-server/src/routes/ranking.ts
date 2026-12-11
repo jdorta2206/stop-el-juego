@@ -12,6 +12,7 @@ import { requirePlayerIdentity, requirePlayerIdentityPreferHeader, type AuthedRe
 import { sumVerifiedBasePersistent, consumeScoreVoucherJtis, ceilingFromBase, absoluteCeiling } from "../lib/scoreToken";
 import { applyAuthoritativeSeasonEventsInTransaction } from "./season";
 import { recordHalloweenEvent, isHalloweenPreviewAuthorized } from "./halloween";
+import { recordRankingRejection } from "../lib/rankingRejectionMetrics";
 import {
   isHappyHourActiveForTzOffset,
   isHappyHourActiveForTimeZone,
@@ -545,6 +546,7 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
   };
   const body = SubmitScoreBody.safeParse(req.body);
   if (!body.success) {
+    recordRankingRejection("request_validation");
     res.status(400).json({ error: "Invalid request body" });
     return;
   }
@@ -554,6 +556,7 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
   // Score writes are player-owned state. Both OAuth accounts and guests use
   // a signed server session; ownership never comes from a caller-asserted id.
   if (req.playerId !== playerId) {
+    recordRankingRejection("request_validation");
     res.status(403).json({ error: "Identity verification failed" });
     return;
   }
@@ -564,6 +567,7 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
   // score write. A retry must resolve to the already-accepted write rather than
   // crediting score/XP/coins/history a second time.
   if (typeof submissionId === "string" && !/^[A-Za-z0-9._:-]{8,160}$/.test(submissionId)) {
+    recordRankingRejection("request_validation");
     res.status(400).json({ error: "INVALID_SUBMISSION_ID" });
     return;
   }
@@ -572,6 +576,7 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
   // cannot prove that the claimed game was actually played. Only server-issued
   // round vouchers can authorize score/XP/coin/history writes.
   if (!isBonus && (!Array.isArray(scoreTokens) || scoreTokens.length === 0)) {
+    recordRankingRejection("score_voucher_required");
     res.status(422).json({ error: "SCORE_VOUCHER_REQUIRED" });
     return;
   }
@@ -610,11 +615,13 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
   // created from the exact voucher set that funded the original score.
   if (isBonus) {
     if (mode !== "solo") {
+      recordRankingRejection("other_validation");
       res.status(422).json({ error: "INVALID_BONUS_MODE" });
       return;
     }
     bonusClaimTokenSetHash = bonusTokenSetHash(playerId, scoreTokens);
     if (!bonusClaimTokenSetHash) {
+      recordRankingRejection("other_validation");
       res.status(422).json({ error: "BONUS_PROOF_REQUIRED" });
       return;
     }
@@ -625,6 +632,7 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
       .where(sql`${scoreBonusClaimsTable.tokenSetHash} = ${bonusClaimTokenSetHash} AND ${scoreBonusClaimsTable.playerId} = ${playerId}`)
       .limit(1);
     if (!availableClaim || rawScore <= 0 || rawScore > availableClaim.maxScore) {
+      recordRankingRejection("other_validation");
       res.status(422).json({ error: "INVALID_BONUS_SCORE" });
       return;
     }
@@ -646,6 +654,7 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
   // to the offline absolute ceiling and could credit the same score again.
   const suppliedTokens = Array.isArray(scoreTokens) && scoreTokens.length > 0;
   if (!isBonus && suppliedTokens && verified === 0) {
+    recordRankingRejection("invalid_score_voucher");
     res.status(422).json({ error: "INVALID_SCORE_VOUCHER" });
     return;
   }
@@ -1050,9 +1059,11 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
         return;
       }
       if (error instanceof Error && error.message === "SCORE_VOUCHER_CONFLICT") {
+        recordRankingRejection("invalid_score_voucher");
         res.status(422).json({ error: "INVALID_SCORE_VOUCHER" });
         return;
       }
+      recordRankingRejection("score_persistence_error");
       throw error;
     }
     const scoreTransactionElapsedMs = Date.now() - scoreTransactionStartedAt;
