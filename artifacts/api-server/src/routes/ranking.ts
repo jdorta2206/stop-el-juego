@@ -1030,7 +1030,7 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
           INSERT INTO public.analytics_events
             (event_name, player_id, session_id, platform, mode, metadata_json, trusted)
           VALUES
-            ('game_complete', ${playerId}, ${getAnalyticsSessionId(req, res)}, ${analyticsPlatform},
+            ('game_complete', ${playerId}, ${getAnalyticsSessionId(req, res) ?? null}, ${analyticsPlatform},
              ${effectiveMode}, '{"source":"server_score_submission"}', TRUE)
         `);
   
