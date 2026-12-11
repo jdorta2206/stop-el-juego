@@ -595,6 +595,7 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
         .where(eq(playerScoresTable.playerId, playerId))
         .limit(1);
       if (!currentPlayer) {
+        recordRankingRejection("other_validation");
         res.status(409).json({ error: "SUBMISSION_ALREADY_CLAIMED" });
         return;
       }
@@ -848,10 +849,12 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
     });
 
     if (bonusAccountDeleted) {
+      recordRankingRejection("other_validation");
       res.status(401).json({ error: "Account deleted" });
       return;
     }
     if (!bonusResult) {
+      recordRankingRejection("other_validation");
       res.status(422).json({ error: "INVALID_BONUS_SCORE" });
       return;
     }
@@ -1055,6 +1058,7 @@ router.post("/scores", timedScoreLimiter, timedGuestTrafficLimiter, timedScoreId
       });
     } catch (error) {
       if (error instanceof Error && error.message === "ACCOUNT_DELETED") {
+        recordRankingRejection("other_validation");
         res.status(401).json({ error: "Account deleted" });
         return;
       }
