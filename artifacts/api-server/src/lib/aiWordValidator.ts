@@ -71,10 +71,18 @@ function currentUtcDay(): string {
 let _client: OpenAI | null = null;
 function getClient(): OpenAI | null {
   if (_client) return _client;
-  const baseURL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
-  const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
-  if (!baseURL || !apiKey) return null;
-  _client = new OpenAI({ baseURL, apiKey });
+  // Replit's AI integration names are kept for backwards compatibility.
+  // Railway and other standard deployments can use OPENAI_API_KEY and an
+  // optional OPENAI_BASE_URL. When no base URL is supplied, the OpenAI SDK
+  // uses its official default endpoint.
+  const baseURL =
+    process.env.AI_INTEGRATIONS_OPENAI_BASE_URL ||
+    process.env.OPENAI_BASE_URL;
+  const apiKey =
+    process.env.AI_INTEGRATIONS_OPENAI_API_KEY ||
+    process.env.OPENAI_API_KEY;
+  if (!apiKey) return null;
+  _client = new OpenAI({ ...(baseURL ? { baseURL } : {}), apiKey });
   return _client;
 }
 
