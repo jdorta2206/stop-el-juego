@@ -94,7 +94,7 @@ export async function acknowledgeRewardResult(requestId: string): Promise<void> 
   }
 }
 
-function pollRewardResult(requestId: string): Promise<RewardResult> {
+function pollRewardResult(requestId: string, signal?: AbortSignal): Promise<RewardResult> {
   return new Promise<RewardResult>((resolve) => {
     let finished = false;
     let checkInFlight = false;
@@ -110,9 +110,12 @@ function pollRewardResult(requestId: string): Promise<RewardResult> {
       if (deadlineTimer !== null) window.clearTimeout(deadlineTimer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleWindowFocus);
+      signal?.removeEventListener("abort", handleAbort);
       // The caller must first apply the reward locally, then acknowledge it.
       resolve(result);
     };
+
+    const handleAbort = () => finish({ rewarded: false, source: "skipped", requestId });
 
     const checkNow = async () => {
       if (finished || checkInFlight) return;
@@ -174,7 +177,9 @@ function pollRewardResult(requestId: string): Promise<RewardResult> {
     deadlineTimer = window.setTimeout(finishAtDeadline, RESULT_TIMEOUT_MS);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("focus", handleWindowFocus);
-    void checkNow();
+    signal?.addEventListener("abort", handleAbort, { once: true });
+    if (signal?.aborted) handleAbort();
+    else void checkNow();
   });
 }
 
@@ -185,7 +190,7 @@ export function retryRewardedResult(requestId: string): Promise<RewardResult> {
   return pollRewardResult(requestId);
 }
 
-export async function requestRewardedAd(placement: RewardedPlacement, onRequestCreated?: (requestId: string) => void): Promise<RewardResult> {
+export async function requestRewardedAd(placement: RewardedPlacement, onRequestCreated?: (requestId: string) => void, signal?: AbortSignal): Promise<RewardResult> {
   installResumeListener();
   if (typeof window === "undefined") return { rewarded: false, source: "error", errorMessage: "Window unavailable" };
 
@@ -196,7 +201,7 @@ export async function requestRewardedAd(placement: RewardedPlacement, onRequestC
   const playerId = pendingPlayerId || "guest";
   const origin = window.location.origin;
   const deepLink = `stopad://rewarded?requestId=${encodeURIComponent(requestId)}&placement=${encodeURIComponent(placement)}&playerId=${encodeURIComponent(playerId)}&origin=${encodeURIComponent(origin)}`;
-  const resultPromise = pollRewardResult(requestId);
+  const resultPromise = pollRewardResult(requestId, signal);
 
   try {
     // This navigation is executed directly from the user's "Ver anuncio" click.
