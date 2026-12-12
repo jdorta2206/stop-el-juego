@@ -214,9 +214,36 @@ export default function PlayerProfile() {
 
   const { data, isLoading, isError } = useQuery({
     queryKey: [`/api/ranking/profile/${id}`],
-    queryFn: ({ signal }) =>
-      fetch(`${getApiUrl()}/api/ranking/profile/${encodeURIComponent(id!)}`, { signal })
-        .then(r => { if (!r.ok) throw new Error("not found"); return r.json(); }),
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`${getApiUrl()}/api/ranking/profile/${encodeURIComponent(id!)}`, { signal });
+      if (response.ok) return response.json();
+      // A new guest has a valid server-issued identity before their first
+      // competitive score creates a player_scores row. Show their own local
+      // profile without inserting a zero-score row into any leaderboard.
+      if (response.status === 404 && id === me?.id && me?.loginMethod === "guest") {
+        return {
+          playerId: me.id,
+          playerName: me.name,
+          avatarColor: me.avatarColor || "#e53e3e",
+          picture: me.picture || null,
+          avatarFrame: null,
+          avatarGlyph: null,
+          equippedTitle: null,
+          title: "Invitado",
+          totalScore: 0,
+          gamesPlayed: 0,
+          wins: 0,
+          currentStreak: 0,
+          longestStreak: 0,
+          isPremium: false,
+          globalRank: null,
+          monthlyScore: 0,
+          modeStats: {},
+          recentGames: [],
+        };
+      }
+      throw new Error("not found");
+    },
     enabled: !!id,
     staleTime: 30_000,
   });
@@ -423,7 +450,9 @@ export default function PlayerProfile() {
               );
             })()}
             <p className="font-bold mt-0.5" style={{ color: "#f9a825" }}>{data.title}</p>
-            <p className="text-white/40 text-sm mt-0.5">Puesto #{data.globalRank} global</p>
+            <p className="text-white/40 text-sm mt-0.5">
+              {data.globalRank ? `Puesto #${data.globalRank} global` : "Aún sin puesto competitivo"}
+            </p>
             {data.isPremium && (
               <motion.div
                 initial={{ opacity: 0, scale: 0.8 }}
