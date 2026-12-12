@@ -6,9 +6,10 @@ import { useT } from "@/i18n/useT";
 interface FTUEWelcomeModalProps {
   open: boolean;
   onClose: () => void;
+  onSkip: () => void;
 }
 
-export function FTUEWelcomeModal({ open, onClose }: FTUEWelcomeModalProps) {
+export function FTUEWelcomeModal({ open, onClose, onSkip }: FTUEWelcomeModalProps) {
   const { t } = useT();
   const ftue = (t as unknown as { ftue: Record<string, string> }).ftue;
 
@@ -89,10 +90,10 @@ export function FTUEWelcomeModal({ open, onClose }: FTUEWelcomeModalProps) {
             </Link>
 
             <button
-              onClick={onClose}
+              onClick={onSkip}
               className="mt-3 text-white/40 text-xs hover:text-white/70 transition-colors"
             >
-              {ftue?.skip ?? "Saltar"}
+              {ftue?.skip ?? "Saltar tutorial"}
             </button>
           </motion.div>
         </motion.div>

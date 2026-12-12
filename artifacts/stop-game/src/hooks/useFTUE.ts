@@ -9,8 +9,13 @@ const TUTORIAL_GAMES = 3;
 function readBool(k: string): boolean {
   try { return localStorage.getItem(k) === "1"; } catch { return false; }
 }
-function writeBool(k: string, v: boolean) {
-  try { localStorage.setItem(k, v ? "1" : "0"); } catch {}
+function writeBool(k: string, v: boolean): boolean {
+  try {
+    localStorage.setItem(k, v ? "1" : "0");
+    return localStorage.getItem(k) === (v ? "1" : "0");
+  } catch {
+    return false;
+  }
 }
 function readInt(k: string): number {
   try { return parseInt(localStorage.getItem(k) || "0", 10) || 0; } catch { return 0; }
@@ -53,9 +58,10 @@ export function useFTUE() {
     setFirstWinCelebrated(true);
   }, []);
 
-  const finishFTUE = useCallback(() => {
-    writeBool(KEY_DONE, true);
+  const finishFTUE = useCallback((): boolean => {
+    if (!writeBool(KEY_DONE, true)) return false;
     setDone(true);
+    return true;
   }, []);
 
   // Sync across tabs

@@ -393,6 +393,12 @@ export default function Home() {
           setShowFTUEWelcome(false);
           ftue.dismissWelcome();
         }}
+        onSkip={() => {
+          // Keep the welcome open if completion could not be persisted.
+          if (!ftue.finishFTUE()) return;
+          setShowFTUEWelcome(false);
+          ftue.dismissWelcome();
+        }}
       />
 
       {showPremiumModal && (
