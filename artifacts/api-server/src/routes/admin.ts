@@ -999,6 +999,7 @@ router.get("/", authLimiter, basicAuth, async (_req: Request, res: Response) => 
     <div class="card"><div class="label">Intentos · 7 días</div><div class="val">${num(pushDeliveryAudit?.attempted_7d)}</div></div>
     <div class="card"><div class="label">Aceptados · 7 días</div><div class="val">${num(pushDeliveryAudit?.accepted_7d)}</div></div>
     <div class="card"><div class="label">Fallidos · 7 días</div><div class="val">${num(pushDeliveryAudit?.failed_7d)}</div></div>
+    <div class="card"><div class="label">Omitidos · 7 días</div><div class="val">${num(pushDeliveryAudit?.skipped_7d)}</div></div>
     <div class="card"><div class="label">Eventos Hora feliz · 7 días</div><div class="val">${num(pushDeliveryAudit?.happy_hour_events_7d)}</div></div>
   </div>
   <p class="sub">“Aceptado” confirma respuesta satisfactoria del proveedor Web Push, no que Android haya mostrado la notificación. Los eventos omitidos incluyen falta de configuración, suscripción inexistente o límite antirrepetición. No se guardan endpoints ni IDs de jugador en claro.</p>
