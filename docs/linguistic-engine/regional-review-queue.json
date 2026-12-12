@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 1,
+  "status": "research-only",
+  "description": "Human review queue for regional Spanish candidates. This file is not a lexical dataset and grants no runtime or scoring approval.",
+  "inventoryArtifact": {
+    "name": "hunspell-spanish-candidates-79195b0",
+    "artifactId": 15284190124,
+    "commit": "dc14b56fb2a129b30ab6d6925ca82c2880a9c643",
+    "localesProcessed": 21
+  },
+  "rules": {
+    "localeIsProvenanceOnly": true,
+    "lexicalApprovalRequired": false,
+    "categoryApprovalRequired": false,
+    "sourceLicenseCleared": false,
+    "runtimeImportAllowed": false,
+    "unknownDoesNotScore": true
+  },
+  "candidates": [
+    {
+      "form": "guache",
+      "inventoryLocale": "es-CO",
+      "inventoryCase": "lowercase",
+      "source": {
+        "provider": "ASALE",
+        "title": "Diccionario de americanismos",
+        "url": "https://www.asale.org/damer/guache"
+      },
+      "documentedSenses": [
+        {
+          "summary": "Persona de modales bruscos o maleducada",
+          "region": [
+            "Colombia",
+            "Venezuela"
+          ],
+          "partOfSpeech": [
+            "sustantivo",
+            "adjetivo"
+          ],
+          "categoryFit": "none-established"
+        },
+        {
+          "summary": "Coatí",
+          "region": [
+            "Colombia"
+          ],
+          "partOfSpeech": [
+            "sustantivo"
+          ],
+          "categoryFit": "animal",
+          "requiresSenseBinding": true
+        }
+      ],
+      "lexicalApproval": false,
+      "categoryApproval": false,
+      "licenseStatus": "rights-reserved; runtime reuse not cleared",
+      "reviewStatus": "needs-human-review",
+      "nextAction": "Confirmar la acepción de coatí con una fuente reutilizable/licenciada y enlazar categoría animal solo a esa acepción."
+    },
+    {
+      "form": "paisa",
+      "inventoryLocale": "es-CO",
+      "inventoryCase": "lowercase",
+      "source": {
+        "provider": "ASALE",
+        "title": "Diccionario de americanismos",
+        "url": "https://www.asale.org/damer/paisa"
+      },
+      "documentedSenses": [
+        {
+          "summary": "Natural de Antioquia",
+          "region": [
+            "Colombia"
+          ],
+          "partOfSpeech": [
+            "sustantivo",
+            "adjetivo"
+          ],
+          "categoryFit": "none-established"
+        },
+        {
+          "summary": "Otros usos regionales con sentidos distintos",
+          "region": [
+            "varios países"
+          ],
+          "partOfSpeech": [
+            "sustantivo",
+            "adjetivo"
+          ],
+          "categoryFit": "none-established"
+        }
+      ],
+      "lexicalApproval": false,
+      "categoryApproval": false,
+      "licenseStatus": "rights-reserved; runtime reuse not cleared",
+      "reviewStatus": "category-policy-blocked",
+      "nextAction": "No mapear a nombre propio; solo reconsiderar si se define una categoría explícita para gentilicios/personas."
+    },
+    {
+      "form": "zaraza",
+      "inventoryLocale": "es-VE",
+      "inventoryCase": "lowercase",
+      "source": {
+        "provider": "ASALE",
+        "title": "Diccionario de americanismos",
+        "url": "https://temporalweb.asale.org/damer/zaraza"
+      },
+      "documentedSenses": [
+        {
+          "summary": "Tela de algodón estampada y otros usos regionales textiles",
+          "region": [
+            "México",
+            "Honduras",
+            "Panamá",
+            "Colombia",
+            "Venezuela",
+            "Ecuador",
+            "Bolivia"
+          ],
+          "partOfSpeech": [
+            "sustantivo"
+          ],
+          "categoryFit": "none-under-current-object-policy"
+        }
+      ],
+      "lexicalApproval": false,
+      "categoryApproval": false,
+      "licenseStatus": "rights-reserved; runtime reuse not cleared",
+      "reviewStatus": "category-policy-blocked",
+      "nextAction": "Mantener fuera de objeto mientras materiales y tejidos estén excluidos."
+    },
+    {
+      "form": "profesionista",
+      "inventoryLocale": "es-MX",
+      "inventoryCase": "lowercase",
+      "source": {
+        "provider": "ASALE",
+        "title": "Diccionario de americanismos",
+        "url": "https://www.asale.org/damer/profesionista"
+      },
+      "documentedSenses": [
+        {
+          "summary": "Persona que ejerce su profesión con competencia",
+          "region": [
+            "México",
+            "Guatemala",
+            "Honduras",
+            "Nicaragua",
+            "Costa Rica",
+            "Ecuador",
+            "Bolivia"
+          ],
+          "partOfSpeech": [
+            "sustantivo"
+          ],
+          "categoryFit": "none-established"
+        }
+      ],
+      "lexicalApproval": false,
+      "categoryApproval": false,
+      "licenseStatus": "rights-reserved; runtime reuse not cleared",
+      "reviewStatus": "category-policy-blocked",
+      "nextAction": "No tratar como nombre propio; requiere categoría de profesión/persona o decisión explícita de producto."
+    },
+    {
+      "form": "cochinera",
+      "inventoryLocale": "es-VE",
+      "inventoryCase": "lowercase",
+      "source": {
+        "provider": "ASALE",
+        "title": "Diccionario de americanismos",
+        "url": "https://www.asale.org/damer/cochinera"
+      },
+      "documentedSenses": [
+        {
+          "summary": "Lugar donde se crían cochinos",
+          "region": [
+            "Venezuela"
+          ],
+          "partOfSpeech": [
+            "sustantivo"
+          ],
+          "categoryFit": "lugar",
+          "requiresSenseBinding": true
+        }
+      ],
+      "lexicalApproval": false,
+      "categoryApproval": false,
+      "licenseStatus": "rights-reserved; runtime reuse not cleared",
+      "reviewStatus": "candidate-for-category-review",
+      "nextAction": "Buscar fuente alternativa con licencia compatible y validar la acepción exacta de instalación/lugar."
+    },
+    {
+      "form": "natilla",
+      "inventoryLocale": "es-CR",
+      "inventoryCase": "lowercase",
+      "source": {
+        "provider": "ASALE",
+        "title": "Diccionario de americanismos",
+        "url": "https://www.asale.org/damer/natilla"
+      },
+      "documentedSenses": [
+        {
+          "summary": "Preparaciones culinarias con definiciones regionales diferentes",
+          "region": [
+            "Colombia",
+            "Perú",
+            "Nicaragua",
+            "Costa Rica",
+            "Uruguay"
+          ],
+          "partOfSpeech": [
+            "sustantivo"
+          ],
+          "categoryFit": "alimento",
+          "requiresSenseBinding": true
+        }
+      ],
+      "lexicalApproval": false,
+      "categoryApproval": false,
+      "licenseStatus": "rights-reserved; runtime reuse not cleared",
+      "reviewStatus": "candidate-for-category-review",
+      "nextAction": "Separar las acepciones culinarias por región y buscar evidencia reutilizable/licenciada para cada sentido."
+    },
+    {
+      "form": "jagua",
+      "inventoryLocale": "es-CO",
+      "inventoryCase": "capitalized-only",
+      "source": {
+        "provider": "ASALE",
+        "title": "Diccionario de americanismos",
+        "url": "https://www.asale.org/damer/jagua"
+      },
+      "documentedSenses": [
+        {
+          "summary": "Árbol y fruto; la categoría depende de la acepción",
+          "region": [
+            "varios países americanos"
+          ],
+          "partOfSpeech": [
+            "sustantivo"
+          ],
+          "categoryFit": "fruta-only-for-fruit-sense",
+          "requiresSenseBinding": true
+        }
+      ],
+      "lexicalApproval": false,
+      "categoryApproval": false,
+      "licenseStatus": "rights-reserved; runtime reuse not cleared",
+      "reviewStatus": "capitalization-quarantine",
+      "nextAction": "Resolver por qué Hunspell registra solo 'Jagua' y verificar forma común en minúscula con fuente independiente."
+    },
+    {
+      "form": "vaquería",
+      "inventoryLocale": "es-CO",
+      "inventoryCase": "capitalized-only",
+      "source": {
+        "provider": "ASALE",
+        "title": "Diccionario de americanismos",
+        "url": "https://www.asale.org/damer/vaquer%C3%ADa"
+      },
+      "documentedSenses": [
+        {
+          "summary": "Oficio, baile campesino y ordeñadero según región",
+          "region": [
+            "Colombia",
+            "México (sureste)",
+            "República Dominicana",
+            "Puerto Rico"
+          ],
+          "partOfSpeech": [
+            "sustantivo"
+          ],
+          "categoryFit": "lugar-only-for-ordeñadero-sense",
+          "requiresSenseBinding": true
+        }
+      ],
+      "lexicalApproval": false,
+      "categoryApproval": false,
+      "licenseStatus": "rights-reserved; runtime reuse not cleared",
+      "reviewStatus": "capitalization-quarantine",
+      "nextAction": "Resolver capitalización del registro y separar acepción de ordeñadero de oficio y baile."
+    }
+  ]
+}
