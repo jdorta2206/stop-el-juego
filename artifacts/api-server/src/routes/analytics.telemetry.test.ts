@@ -128,6 +128,18 @@ describe("STOP trusted game-start delivery", () => {
     expect(analyticsRouteSource).toContain("metadata_json::jsonb->>'eventId'");
     expect(analyticsRouteSource).toContain("source: \"client_game_start\"");
   });
+
+  it("uses the server-owned session and upserts its verified player mapping on game start", () => {
+    const route = analyticsRouteSource.slice(
+      analyticsRouteSource.indexOf('router.post("/game-start"'),
+      analyticsRouteSource.indexOf('router.post("/client-error"'),
+    );
+    expect(route).toContain("const sessionId = serverSessionId(req, res)");
+    expect(route).not.toContain("clientAnalyticsSessionId(body)");
+    expect(route).toContain("INSERT INTO public.analytics_sessions");
+    expect(route).toContain("player_id = COALESCE(EXCLUDED.player_id, analytics_sessions.player_id)");
+    expect(route).toContain("INSERT INTO public.analytics_events");
+  });
 });
 
 describe("STOP analytics attribution", () => {
