@@ -72,11 +72,10 @@ const SPEED_ROUND_TIME = 20;
 const CHAOS_ROUND_TIME = 45;
 const MAX_ROUNDS = 3;
 const EASY_LETTERS = ["A", "C", "E", "I", "L", "M", "P", "R", "S", "T"];
-// Rewarded ads currently use the native Android TWA bridge only. Keep the
-// web controls hidden until a separately approved H5 rewarded-ad provider is
-// integrated; never send browser players into a native-only ad flow.
-const REWARDED_ADS_DISABLED = !ADMOB_ADS_ENABLED || !isLikelyPlayTwa() || (
-  import.meta.env.VITE_REWARDED_ADS_DISABLED === "1"
+// Rewarded ads currently use the native Android TWA bridge only. The
+// production flag disables browser entry points, but the TWA must bypass it.
+const REWARDED_ADS_DISABLED = !ADMOB_ADS_ENABLED || (
+  import.meta.env.VITE_REWARDED_ADS_DISABLED === "1" && !isLikelyPlayTwa()
 );
 
 function getCrazyCategory(t: any): string | null {
