@@ -159,9 +159,11 @@ export function AuthModal({ onSave, initial, onDismiss }: AuthModalProps) {
       "Pato", "Pez", "Pino", "Pista", "Pluma", "Prado", "Rana", "Rayo", "Reloj", "Roca",
       "Rosa", "Rueda", "Sapo", "Sol", "Tigre", "Tren", "Trueno", "Uva", "Vela", "Zorro",
     ];
-    const guestSuffix = guestId.replace(/[^a-f0-9]/gi, "").slice(-4).toUpperCase();
+    const guestSuffix = guestId.replace(/[^a-f0-9]/gi, "").slice(-3).toUpperCase();
     const guestHash = guestId.split("").reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0);
-    const guestName = `${guestAdjectives[guestHash % guestAdjectives.length]}${guestNouns[(guestHash >>> 8) % guestNouns.length]}${guestSuffix}`.replace(/[^a-zA-Z0-9]/g, "").slice(0, 14);
+    const adjective = guestAdjectives[guestHash % guestAdjectives.length].replace(/[^a-zA-Z0-9]/g, "").slice(0, 5);
+    const noun = guestNouns[(guestHash >>> 8) % guestNouns.length].replace(/[^a-zA-Z0-9]/g, "").slice(0, 6);
+    const guestName = `${adjective}${noun}${guestSuffix}`.slice(0, 14);
     const color = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
     onSave({
       id: guestId,
