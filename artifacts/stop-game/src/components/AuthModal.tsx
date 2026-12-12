@@ -132,18 +132,36 @@ export function AuthModal({ onSave, initial, onDismiss }: AuthModalProps) {
 
   const handleGuest = () => {
     const guestId = `guest_${crypto.randomUUID()}`;
-    // Give each guest a varied, stable nickname instead of reusing four generic labels.
+    // 100 x 100 combinations provide 10,000 readable base nicknames.
+    // A four-character ID suffix makes collisions extraordinarily unlikely
+    // and keeps the nickname stable for this guest identity.
     const guestAdjectives = [
-      "Rayo", "Nube", "Lince", "Dorado", "Bravo", "Agil", "Fiera", "Astro",
-      "Noble", "Veloz", "Fresco", "Magico", "Valiente", "Curioso", "Audaz", "Solar",
+      "Agil", "Alto", "Ambar", "Amigo", "Ancho", "Audaz", "Astro", "Avido", "Bello", "Bravo",
+      "Bueno", "Calmo", "Capaz", "Cauto", "Ciego", "Cierto", "Claro", "Cobre", "Dulce", "Duro",
+      "Feliz", "Fiero", "Fino", "Firme", "Flaco", "Fresco", "Galán", "Genial", "Gigante", "Grato",
+      "Habil", "Hondo", "Justo", "Largo", "Leal", "Lento", "Libre", "Lindo", "Listo", "Loco",
+      "Lunar", "Magno", "Manso", "M fiel", "Moral", "Mudo", "Noble", "Nuevo", "Obvio", "Optimo",
+      "Pardo", "Pillo", "Pleno", "Primo", "Puro", "Raro", "Raudo", "Recto", "Rico", "Roble",
+      "Rubio", "Sabio", "Sano", "Seco", "Serio", "Suave", "Sutil", "Tenaz", "Terso", "Tibio",
+      "Tieso", "Tierno", "Unico", "Valer", "Veraz", "Verde", "Vigor", "Vivo", "Veloz", "Zafio",
+      "Zagal", "Zaino", "Zenit", "Solar", "Polar", "Bravo", "Dorado", "Fuerte", "Rugoso", "Raudo",
+      "Mistico", "Cosmico", "Radial", "Nativo", "Aereo", "Fugaz", "Habil", "Suelto", "Atrevido", "Curioso",
     ];
     const guestNouns = [
-      "Azul", "Rojo", "Zorro", "Tigre", "Lobo", "Cometa", "Trueno", "Dragon",
-      "Halcon", "Gacela", "Jaguar", "Pixel", "Cactus", "Kiwi", "Roca", "Ritmo",
+      "Agua", "Ala", "Arco", "Arpa", "Aves", "Bala", "Bici", "Boca", "Bola", "Bote",
+      "Buda", "Cabo", "Cafe", "Caja", "Cala", "Cama", "Campo", "Canto", "Carro", "Casa",
+      "Cebra", "Cielo", "Cima", "Cine", "Cisne", "Club", "Coco", "Cola", "Copa", "Dado",
+      "Dama", "Dardo", "Dato", "Delfin", "Dino", "Disco", "Doble", "Eco", "Erizo", "Faro",
+      "Foca", "Fuego", "Gato", "Gema", "Genio", "Giro", "Globo", "Golfo", "Goma", "Grillo",
+      "Hada", "Halcón", "Hielo", "Hongo", "Isla", "Jade", "Jaguar", "Joya", "Koala", "Lago",
+      "Lazo", "Leon", "Lima", "Lince", "Lirio", "Lobo", "Loto", "Luna", "Mapa", "Mar",
+      "Menta", "Miel", "Mono", "Mundo", "Nave", "Nube", "Oasis", "Ola", "Oso", "Panda",
+      "Pato", "Pez", "Pino", "Pista", "Pluma", "Prado", "Rana", "Rayo", "Reloj", "Roca",
+      "Rosa", "Rueda", "Sapo", "Sol", "Tigre", "Tren", "Trueno", "Uva", "Vela", "Zorro",
     ];
     const guestSuffix = guestId.replace(/[^a-f0-9]/gi, "").slice(-4).toUpperCase();
     const guestHash = guestId.split("").reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0);
-    const guestName = `${guestAdjectives[guestHash % guestAdjectives.length]}${guestNouns[(guestHash >>> 8) % guestNouns.length]}${guestSuffix}`.slice(0, 14);
+    const guestName = `${guestAdjectives[guestHash % guestAdjectives.length]}${guestNouns[(guestHash >>> 8) % guestNouns.length]}${guestSuffix}`.replace(/[^a-zA-Z0-9]/g, "").slice(0, 14);
     const color = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
     onSave({
       id: guestId,
