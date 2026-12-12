@@ -54,6 +54,7 @@ export function RewardedAd({ onComplete, onSkip, playerId, isPremium = false, re
   const t = getT();
   const timeoutRef = useRef<ReturnType<typeof window.setTimeout> | null>(null);
   const mountedRef = useRef(true);
+  const requestAbortRef = useRef<AbortController | null>(null);
   const onCompleteRef = useRef(onComplete);
   const onSkipRef = useRef(onSkip);
   onCompleteRef.current = onComplete;
@@ -81,6 +82,8 @@ export function RewardedAd({ onComplete, onSkip, playerId, isPremium = false, re
     timeoutRef.current = null;
     // Defensive cleanup: if the rewarded overlay is unmounted while the
     // native activity is opening/closing, never leave the game globally paused.
+    requestAbortRef.current?.abort();
+    requestAbortRef.current = null;
     resumeGameTimer();
     window.dispatchEvent(new Event(GAME_TIMER_RESUME_EVENT));
   }, []);
@@ -119,6 +122,8 @@ export function RewardedAd({ onComplete, onSkip, playerId, isPremium = false, re
       const knownTwa = isLikelyPlayTwa();
 
       if (bridgeReady || knownTwa) {
+        const controller = new AbortController();
+        requestAbortRef.current = controller;
         const result = await requestRewardedAd(placement, (requestId) => {
           void trackAnalyticsEvent("rewarded_ad_request_created", { metadata: { placement, requestId, phase: "native_request_created" } });
           try {
@@ -130,7 +135,9 @@ export function RewardedAd({ onComplete, onSkip, playerId, isPremium = false, re
               createdAt: Date.now(),
             } satisfies StoredPendingReward));
           } catch {}
-        });
+        }, controller.signal);
+        if (requestAbortRef.current === controller) requestAbortRef.current = null;
+        if (result.source === "skipped") return;
         // The server only reports source=admob after validating Google's signed SSV callback.
         if (result.rewarded === true && result.source === "admob") {
           if (!mountedRef.current) return;
@@ -261,11 +268,13 @@ export function RewardedAd({ onComplete, onSkip, playerId, isPremium = false, re
 
   if (isPremium) return null;
   const continueWithoutReward = () => {
+    requestAbortRef.current?.abort();
+    requestAbortRef.current = null;
     clearStoredPendingReward();
     setRetryRequestId(null);
     onSkipRef.current();
   };
 
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"><div className="w-full max-w-sm rounded-3xl overflow-hidden bg-white shadow-2xl"><div className="p-6 text-center"><h3 className="text-xl font-black">{phase === "done" ? "¡Recompensa!" : phase === "error" ? "Anuncio no disponible" : phase === "pending" ? "Confirmación pendiente" : "Mira el anuncio"}</h3>{phase === "pre" && <><div className="my-5 flex justify-center">{icons[rewardType]}</div><p className="text-gray-600 text-sm mb-5">{labels[rewardType]}</p><button onClick={startWatching} className="w-full py-3 rounded-xl font-bold bg-[#f9a825] text-[#0d1757]">Ver anuncio</button><button onClick={continueWithoutReward} className="w-full py-2 mt-2 text-gray-500">Ahora no</button></>}{phase === "loading" && <div className="py-10"><div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-gray-200 border-t-[#f9a825]"/><p className="text-sm text-gray-600">Cargando anuncio…</p></div>}{phase === "error" && <><div className="py-8 text-4xl">📺</div><p className="text-sm text-gray-600">No se ha podido mostrar o confirmar el anuncio recompensado.</p>{errorDetail && <p className="mt-2 rounded-lg bg-gray-100 px-3 py-2 text-left text-[11px] leading-4 text-gray-600 break-words">{errorDetail}</p>}<button onClick={continueWithoutReward} className="w-full py-2 mt-4 text-gray-500">Continuar</button></>}
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"><div className="w-full max-w-sm rounded-3xl overflow-hidden bg-white shadow-2xl"><div className="p-6 text-center"><h3 className="text-xl font-black">{phase === "done" ? "¡Recompensa!" : phase === "error" ? "Anuncio no disponible" : phase === "pending" ? "Confirmación pendiente" : "Mira el anuncio"}</h3>{phase === "pre" && <><div className="my-5 flex justify-center">{icons[rewardType]}</div><p className="text-gray-600 text-sm mb-5">{labels[rewardType]}</p><button onClick={startWatching} className="w-full py-3 rounded-xl font-bold bg-[#f9a825] text-[#0d1757]">Ver anuncio</button><button onClick={continueWithoutReward} className="w-full py-2 mt-2 text-gray-500">Ahora no</button></>}{phase === "loading" && <><div className="py-10"><div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-gray-200 border-t-[#f9a825]"/><p className="text-sm text-gray-600">Cargando anuncio…</p></div><button onClick={continueWithoutReward} className="w-full py-2 mt-2 text-gray-500">Continuar sin recompensa</button></>}{phase === "error" && <><div className="py-8 text-4xl">📺</div><p className="text-sm text-gray-600">No se ha podido mostrar o confirmar el anuncio recompensado.</p>{errorDetail && <p className="mt-2 rounded-lg bg-gray-100 px-3 py-2 text-left text-[11px] leading-4 text-gray-600 break-words">{errorDetail}</p>}<button onClick={continueWithoutReward} className="w-full py-2 mt-4 text-gray-500">Continuar</button></>}
       {phase === "pending" && <><div className="py-8 text-4xl">⏳</div><p className="text-sm text-gray-700">El anuncio se ha visto, pero Google todavía no ha confirmado la recompensa. No se concederá hasta recibir la verificación segura.</p>{errorDetail && <p className="mt-2 rounded-lg bg-gray-100 px-3 py-2 text-left text-[11px] leading-4 text-gray-600 break-words">{errorDetail}</p>}<button onClick={retryConfirmation} className="w-full py-3 mt-4 rounded-xl font-bold bg-[#f9a825] text-[#0d1757]">Reintentar comprobación</button><button onClick={continueWithoutReward} className="w-full py-2 mt-2 text-gray-500">Continuar sin recompensa</button></>}{phase === "done" && <div className="py-8"><div className="text-5xl mb-3">🎉</div><p className="text-gray-700">{labels[rewardType]}</p></div>}</div></div></div>;
 }
