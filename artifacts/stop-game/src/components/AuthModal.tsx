@@ -132,8 +132,18 @@ export function AuthModal({ onSave, initial, onDismiss }: AuthModalProps) {
 
   const handleGuest = () => {
     const guestId = `guest_${crypto.randomUUID()}`;
-    const guestNames = ["Invitado", "Jugador", "Stopero", "Palabrero"];
-    const guestName = guestNames[Math.floor(Math.random() * guestNames.length)];
+    // Give each guest a varied, stable nickname instead of reusing four generic labels.
+    const guestAdjectives = [
+      "Rayo", "Nube", "Lince", "Dorado", "Bravo", "Agil", "Fiera", "Astro",
+      "Noble", "Veloz", "Fresco", "Magico", "Valiente", "Curioso", "Audaz", "Solar",
+    ];
+    const guestNouns = [
+      "Azul", "Rojo", "Zorro", "Tigre", "Lobo", "Cometa", "Trueno", "Dragon",
+      "Halcon", "Gacela", "Jaguar", "Pixel", "Cactus", "Kiwi", "Roca", "Ritmo",
+    ];
+    const guestSuffix = guestId.replace(/[^a-f0-9]/gi, "").slice(-4).toUpperCase();
+    const guestHash = guestId.split("").reduce((hash, char) => (hash * 31 + char.charCodeAt(0)) >>> 0, 0);
+    const guestName = `${guestAdjectives[guestHash % guestAdjectives.length]}${guestNouns[(guestHash >>> 8) % guestNouns.length]}${guestSuffix}`.slice(0, 14);
     const color = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
     onSave({
       id: guestId,
