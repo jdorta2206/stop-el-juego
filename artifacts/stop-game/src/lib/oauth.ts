@@ -34,10 +34,12 @@ function getApiBase(): string {
 function startOAuth(provider: "google" | "facebook" | "instagram" | "tiktok" | "apple") {
   const returnPath = window.location.pathname + window.location.search;
   const handoffNonce = crypto.randomUUID();
-  try {
-    sessionStorage.setItem("oauth_return", returnPath);
-    sessionStorage.setItem("oauth_handoff_nonce", handoffNonce);
-  } catch {}
+  // Keep the one-time return nonce in both stores. Android TWA OAuth may
+  // leave and recreate the WebView context while the provider is in front;
+  // sessionStorage can then be empty even though the same app origin returns.
+  try { sessionStorage.setItem("oauth_return", returnPath); } catch {}
+  try { sessionStorage.setItem("oauth_handoff_nonce", handoffNonce); } catch {}
+  try { localStorage.setItem("oauth_handoff_nonce", handoffNonce); } catch {}
   const returnUrl = new URL(returnPath, window.location.origin);
   returnUrl.searchParams.set("oauth_handoff_nonce", handoffNonce);
   const returnPathWithNonce =
@@ -110,9 +112,12 @@ export async function consumeAuthHandoff(): Promise<void> {
 
   try {
     const handoffNonce = params.get("oauth_handoff_nonce");
-    let expectedNonce: string | null = null;
-    try { expectedNonce = sessionStorage.getItem("oauth_handoff_nonce"); } catch {}
-    if (!handoffNonce || !expectedNonce || handoffNonce !== expectedNonce) {
+    let nonceMatches = false;
+    try { nonceMatches = sessionStorage.getItem("oauth_handoff_nonce") === handoffNonce; } catch {}
+    if (!nonceMatches) {
+      try { nonceMatches = localStorage.getItem("oauth_handoff_nonce") === handoffNonce; } catch {}
+    }
+    if (!handoffNonce || !nonceMatches) {
       markOAuthHandoffFailed();
       return;
     }
@@ -123,6 +128,7 @@ export async function consumeAuthHandoff(): Promise<void> {
     hashParams.delete("stopauth");
     hashParams.delete("oauth_handoff_nonce");
     try { sessionStorage.removeItem("oauth_handoff_nonce"); } catch {}
+    try { localStorage.removeItem("oauth_handoff_nonce"); } catch {}
     const hash = hashParams.toString();
     const query = params.toString();
     window.history.replaceState({}, "", `${window.location.pathname}${query ? `?${query}` : ""}${hash ? `#${hash}` : ""}`);
