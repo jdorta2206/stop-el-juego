@@ -34,6 +34,7 @@ import { useToast } from "@/hooks/use-toast";
 import { pickRandomPersonality, getAIComment, type AIPersonality } from "@/data/aiPersonalities";
 import { useFTUE } from "@/hooks/useFTUE";
 import { FirstVictoryCelebration } from "@/components/FirstVictoryCelebration";
+import { InGameHelpGuide, type HelpStep } from "@/components/InGameHelpGuide";
 import { useAchievements } from "@/hooks/useAchievements";
 import { AchievementToast } from "@/components/AchievementToast";
 import { useCollection } from "@/hooks/useCollection";
@@ -76,6 +77,9 @@ const REWARDED_ADS_DISABLED = !ADMOB_ADS_ENABLED || (
   import.meta.env.VITE_REWARDED_ADS_DISABLED === "1" && !isLikelyPlayTwa()
 );
 
+// Survives SoloGame remounts in this tab when both browser storage APIs fail.
+let ftueGameHelpShownInPageSession = false;
+
 function getCrazyCategory(t: any): string | null {
   if (!t.crazyCategories || t.crazyCategories.length === 0) return null;
   if (Math.random() > 0.3) return null; // 30% chance
@@ -107,6 +111,68 @@ function getTodayStr(): string {
       day: "2-digit",
     }).format(new Date());
   }
+}
+
+type FtueGuideClaimStatus = "claimed" | "shown" | "busy" | "unavailable";
+
+function openFtueGuideDatabase(): Promise<IDBDatabase | null> {
+  if (typeof indexedDB === "undefined") return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let request: IDBOpenDBRequest;
+    try { request = indexedDB.open("stop-ftue-coordination", 1); }
+    catch { resolve(null); return; }
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains("markers")) request.result.createObjectStore("markers");
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => resolve(null);
+    request.onblocked = () => resolve(null);
+  });
+}
+
+async function claimFtueGuideInIndexedDb(token: string): Promise<FtueGuideClaimStatus> {
+  const db = await openFtueGuideDatabase();
+  if (!db) return "unavailable";
+  return new Promise((resolve) => {
+    let status: FtueGuideClaimStatus = "busy";
+    try {
+      const transaction = db.transaction("markers", "readwrite");
+      const store = transaction.objectStore("markers");
+      const request = store.get("game-help");
+      request.onsuccess = () => {
+        const current = request.result as { status?: string; token?: string; expiresAt?: number } | undefined;
+        if (current?.status === "shown") status = "shown";
+        else if (!current?.token || !current.expiresAt || current.expiresAt <= Date.now() || current.token === token) {
+          status = "claimed";
+          store.put({ status: "claimed", token, expiresAt: Date.now() + 15000 }, "game-help");
+        }
+      };
+      transaction.oncomplete = () => { db.close(); resolve(status); };
+      transaction.onerror = transaction.onabort = () => { db.close(); resolve("unavailable"); };
+    } catch { db.close(); resolve("unavailable"); }
+  });
+}
+
+async function markFtueGuideShownInIndexedDb(token?: string): Promise<void> {
+  const db = await openFtueGuideDatabase();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    try {
+      const transaction = db.transaction("markers", "readwrite");
+      const store = transaction.objectStore("markers");
+      const request = store.get("game-help");
+      request.onsuccess = () => {
+        const current = request.result as { token?: string } | undefined;
+        // A manually opened guide is also proof that onboarding was shown.
+        // Mark it durably even if an automatic claim is racing in another tab.
+        if (!token || current?.token === token) {
+          store.put({ status: "shown", token: token ?? current?.token ?? "manual", expiresAt: 0 }, "game-help");
+        }
+      };
+      transaction.oncomplete = () => { db.close(); resolve(); };
+      transaction.onerror = transaction.onabort = () => { db.close(); resolve(); };
+    } catch { db.close(); resolve(); }
+  });
 }
 
 export default function SoloGame() {
@@ -210,6 +276,206 @@ export default function SoloGame() {
   // Snapshot the tutorial flag at game start so a mid-game state change
   // (after recording the game) doesn't change the rules of the round.
   const [tutorialActive, setTutorialActive] = useState(isTutorial);
+  const ftueStillActiveForResultsRef = useRef(isTutorial);
+  const tutorialAiOriginalsRef = useRef<{ results: Record<string, { response: string; score: number }>; aiTotalScore: number } | null>(null);
+
+  // A skip from another tab updates useFTUE through the storage event.
+  // Remove the per-game tutorial handicap immediately when that happens.
+  // Cross-tab completion is handled below, after all related state is declared.
+  const [showInGameHelp, setShowInGameHelp] = useState(false);
+  const [tutorialHelpStep, setTutorialHelpStep] = useState(0);
+  const [activeHelpSteps, setActiveHelpSteps] = useState<HelpStep[]>([]);
+  const helpGuideOpenRef = useRef(false);
+  const guideShownThisSessionRef = useRef(false);
+  const fallbackHelpChannelRef = useRef<BroadcastChannel | null>(null);
+  const guideClaimTokenRef = useRef<string | null>(null);
+  // Do not make first-game guidance wait for billing restoration: that would
+  // consume the player's round time before the explanation appears.
+  const premiumGuideStatusUnknown = premiumLoading;
+  const showRewardHelp = isPremium || !REWARDED_ADS_DISABLED;
+  const inGameHelpSteps: HelpStep[] = [
+    {
+      title: lang === "en" ? "Write your answers" : lang === "pt" ? "Escreve as tuas respostas" : lang === "fr" ? "Écris tes réponses" : "Escribe tus respuestas",
+      body: lang === "en" ? "Fill each category with a word that starts with the letter shown above." : lang === "pt" ? "Preenche cada categoria com uma palavra que comece pela letra indicada." : lang === "fr" ? "Complète chaque catégorie avec un mot qui commence par la lettre affichée." : "Completa cada categoría con una palabra que empiece por la letra que aparece arriba.",
+      target: "answers",
+    },
+    ...(!rewardedUsed && showRewardHelp ? [{
+      title: lang === "en" ? "Need more time?" : lang === "pt" ? "Precisas de mais tempo?" : lang === "fr" ? "Besoin de plus de temps ?" : "¿Necesitas más tiempo?",
+      body: premiumGuideStatusUnknown
+        ? (lang === "en" ? "Open the extra-time control to see the option available for your account." : lang === "pt" ? "Abre o controlo de tempo extra para ver a opção disponível na tua conta." : lang === "fr" ? "Ouvre la commande de temps supplémentaire pour voir l'option disponible sur ton compte." : "Abre el control de tiempo extra para ver la opción disponible en tu cuenta.")
+        : isPremium
+          ? (lang === "en" ? "Use +20s to add 20 seconds. No ad is needed with Premium." : lang === "pt" ? "Usa +20s para ganhar 20 segundos. Com Premium não precisas de ver anúncios." : lang === "fr" ? "Utilise +20s pour ajouter 20 secondes. Aucune publicité n'est nécessaire avec Premium." : "Pulsa +20s para añadir 20 segundos. Con Premium no necesitas ver anuncios.")
+          : (lang === "en" ? "Use +30s to get extra time by watching a rewarded ad." : lang === "pt" ? "Usa +30s para ganhar tempo vendo um anúncio recompensado." : lang === "fr" ? "Utilise +30s pour gagner du temps en regardant une publicité récompensée." : "Pulsa +30s para conseguir tiempo extra viendo un anuncio recompensado."),
+      target: "time" as const,
+    }] : []),
+    ...(!hintUsed && showRewardHelp ? [{
+      title: lang === "en" ? "A little help" : lang === "pt" ? "Uma pequena ajuda" : lang === "fr" ? "Un petit coup de pouce" : "Una pequeña ayuda",
+      body: lang === "en" ? "Hint can suggest a word for an empty category. Leave at least one category blank first." : lang === "pt" ? "A pista pode sugerir uma palavra para uma categoria vazia. Deixa pelo menos uma categoria em branco." : lang === "fr" ? "L'indice peut proposer un mot pour une catégorie vide. Laisse d'abord une catégorie vide." : "La pista puede sugerirte una palabra para una categoría vacía. Deja al menos una categoría sin rellenar.",
+      target: "hint" as const,
+    }] : []),
+    {
+      title: lang === "en" ? "Press STOP when you're done" : lang === "pt" ? "Carrega em STOP quando terminares" : lang === "fr" ? "Appuie sur STOP quand tu as fini" : "Pulsa STOP cuando termines",
+      body: lang === "en" ? "You can end the round before the timer reaches zero. Check your answers before stopping." : lang === "pt" ? "Podes terminar a ronda antes de o tempo acabar. Revê as respostas antes de parar." : lang === "fr" ? "Tu peux terminer la manche avant la fin du temps. Vérifie les réponses avant d'arrêter." : "Puedes terminar la ronda antes de que llegue a cero. Revisa las respuestas antes de parar.",
+      target: "stop",
+    },
+  ];
+  const openInGameHelp = () => {
+    helpGuideOpenRef.current = true;
+    setTutorialHelpStep(0);
+    setActiveHelpSteps(inGameHelpSteps);
+    setShowInGameHelp(true);
+  };
+  const closeInGameHelp = () => {
+    helpGuideOpenRef.current = false;
+    setShowInGameHelp(false);
+  };
+
+  useEffect(() => {
+    if (gameState !== "PLAYING") {
+      if (showInGameHelp) closeInGameHelp();
+    }
+  }, [gameState, showInGameHelp]);
+  const advanceInGameHelp = () => {
+    if (tutorialHelpStep >= activeHelpSteps.length - 1) closeInGameHelp();
+    else setTutorialHelpStep((step) => step + 1);
+  };
+
+  // An IndexedDB read/write transaction elects one tab atomically. The shown
+  // marker remains durable after that tab closes or the game component unmounts.
+  useEffect(() => {
+    if (gameState !== "PLAYING" || !isTutorial) return;
+    let cancelled = false;
+    let fallbackTimer: ReturnType<typeof setTimeout> | null = null;
+    const showGuide = (claimToken: string) => {
+      if (cancelled || guideShownThisSessionRef.current || ftueGameHelpShownInPageSession) return false;
+      let guideWasSeen = false;
+      try {
+        guideWasSeen = localStorage.getItem("stop_ftue_game_help_seen") === "1";
+      } catch {}
+      // Check sessionStorage independently: localStorage may be readable but
+      // unwritable, in which case the previous display was saved only per-tab.
+      if (!guideWasSeen) {
+        try {
+          guideWasSeen = sessionStorage.getItem("stop_ftue_game_help_seen") === "1";
+        } catch {}
+      }
+      if (guideWasSeen) {
+        ftueGameHelpShownInPageSession = true;
+        return false;
+      }
+      guideShownThisSessionRef.current = true;
+      guideClaimTokenRef.current = claimToken;
+      ftueGameHelpShownInPageSession = true;
+      helpGuideOpenRef.current = true;
+      setTutorialHelpStep(0);
+      setActiveHelpSteps(inGameHelpSteps);
+      setShowInGameHelp(true);
+      return true;
+    };
+    const startBroadcastFallback = (token: string) => {
+      if (cancelled) return;
+      if (typeof BroadcastChannel === "undefined") {
+        // With neither IndexedDB nor BroadcastChannel there is no safe way to
+        // coordinate tabs. Keep automatic onboarding closed rather than show
+        // duplicate guides; the manual "How to play?" entry point remains.
+        return;
+      }
+      const claims = new Set([token]);
+      try {
+        if (!fallbackHelpChannelRef.current) {
+          fallbackHelpChannelRef.current = new BroadcastChannel("stop-ftue-game-help");
+        }
+        // Refresh the handler for this election so incoming claims are added
+        // to the current contender set, while keeping the channel itself alive.
+        fallbackHelpChannelRef.current.onmessage = (event: MessageEvent) => {
+          const data = event.data as { type?: string; token?: string } | null;
+          if (data?.type === "claim" && typeof data.token === "string") claims.add(data.token);
+          if (data?.type === "hello" && guideShownThisSessionRef.current) {
+            fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
+          }
+          if (data?.type === "shown") {
+            guideShownThisSessionRef.current = true;
+            ftueGameHelpShownInPageSession = true;
+          }
+        };
+        // Keep the channel alive for this tab's lifetime so later tabs can
+        // ask whether the guide has already been shown, even after a round ends.
+        fallbackHelpChannelRef.current.postMessage({ type: "hello" });
+        fallbackHelpChannelRef.current.postMessage({ type: "claim", token });
+        // Give other simultaneously-starting tabs time to announce. All
+        // contenders choose the same token; later tabs see the durable marker.
+        fallbackTimer = setTimeout(() => {
+          fallbackTimer = null;
+          if (cancelled || guideShownThisSessionRef.current) return;
+          let alreadySeen = false;
+          try { alreadySeen = localStorage.getItem("stop_ftue_game_help_seen") === "1"; } catch {}
+          if (alreadySeen || [...claims].sort()[0] !== token) return;
+          if (showGuide(token)) fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
+        }, 250);
+      } catch {
+        fallbackHelpChannelRef.current?.close();
+        fallbackHelpChannelRef.current = null;
+        // Without a working cross-tab channel, automatic display could race
+        // another tab. The player can still open the guide manually.
+      }
+    };
+
+    const claimToken = Date.now() + "-" + Math.random().toString(36).slice(2);
+    const startIndexedDbFallback = () => {
+      let attempts = 0;
+      const attemptClaim = async () => {
+        if (cancelled) return;
+        const status = await claimFtueGuideInIndexedDb(claimToken);
+        if (cancelled) return;
+        if (status === "shown") {
+          guideShownThisSessionRef.current = true;
+          ftueGameHelpShownInPageSession = true;
+          return;
+        }
+        if (status === "claimed") {
+          showGuide(claimToken);
+          return;
+        }
+        if (status === "busy" && attempts++ < 30) {
+          fallbackTimer = setTimeout(() => { fallbackTimer = null; void attemptClaim(); }, 500);
+          return;
+        }
+        startBroadcastFallback(claimToken);
+      };
+      void attemptClaim();
+    };
+
+    // IndexedDB read/write transactions are the durable atomic fallback for
+    // browsers without Web Locks and also cover later tabs after this tab closes.
+    startIndexedDbFallback();
+
+    return () => {
+      cancelled = true;
+      if (fallbackTimer) clearTimeout(fallbackTimer);
+      // The BroadcastChannel intentionally survives round-state changes;
+      // it is closed only when this SoloGame instance unmounts.
+    };
+  // Wait for Premium verification before capturing the available guide steps.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameState, isTutorial, premiumLoading, isPremium, rewardedUsed, hintUsed, adsBlocked, lang]);
+
+  useEffect(() => () => {
+    fallbackHelpChannelRef.current?.close();
+    fallbackHelpChannelRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!showInGameHelp) return;
+    helpGuideOpenRef.current = true;
+    ftueGameHelpShownInPageSession = true;
+    // Persist only after React has committed the guide to the UI.
+    try { localStorage.setItem("stop_ftue_game_help_seen", "1"); }
+    catch { try { sessionStorage.setItem("stop_ftue_game_help_seen", "1"); } catch {} }
+    const claimToken = guideClaimTokenRef.current;
+    void markFtueGuideShownInIndexedDb(claimToken ?? undefined);
+    fallbackHelpChannelRef.current?.postMessage({ type: "shown" });
+    return () => { helpGuideOpenRef.current = false; };
+  }, [showInGameHelp]);
   const dailyLetter = urlParams.get("letter") || "";
   const dailyCategories = urlParams.get("cats")?.split(",").filter(Boolean) || [];
 
@@ -240,6 +506,14 @@ export default function SoloGame() {
   const roundTime = tutorialActive ? Math.round(effectiveRoundTime * 1.5) : effectiveRoundTime;
   const maxRounds = isDailyMode ? 1 : isQuickMode ? 1 : MAX_ROUNDS;
 
+  // Remove only the unused tutorial bonus when another tab completes FTUE.
+  // This preserves elapsed time and any extra seconds already earned.
+  useEffect(() => {
+    if (!ftue.done || !tutorialActive) return;
+    const tutorialBonus = Math.max(0, roundTime - effectiveRoundTime);
+    if (tutorialBonus > 0) setTimeLeft((remaining) => Math.max(0, remaining - tutorialBonus));
+  }, [ftue.done, tutorialActive, roundTime, effectiveRoundTime]);
+
   // AI personality. The `isTutorial` flag in the personality picker forces
   // the friendly CHIP during the FTUE; once the tutorial ends, the
   // personality is re-picked at the start of each game so a long session
@@ -252,6 +526,16 @@ export default function SoloGame() {
   // startGame() to avoid recordTutorialGame() flipping it mid-match.
   const [isFirstEverGame, setIsFirstEverGame] = useState(false);
   const [aiComment, setAiComment] = useState<string | null>(null);
+
+  // A skip in another tab must remove every tutorial-only benefit immediately.
+  useEffect(() => {
+    if (!ftue.done) return;
+    setTutorialActive(false);
+    setIsFirstEverGame(false);
+    setAiPersonality(pickRandomPersonality({ isTutorial: false }));
+    helpGuideOpenRef.current = false;
+    setShowInGameHelp(false);
+  }, [ftue.done]);
 
   // Achievements system
   const { newlyUnlocked, afterRound, clearNewlyUnlocked } = useAchievements(player?.id);
@@ -763,6 +1047,8 @@ export default function SoloGame() {
     }
 
     timerRef.current = setInterval(() => {
+      // Help is an overlay, not a pause control: ranked solo scores must remain
+      // time-bounded even while the player reads the guide.
       if (gameTimerPausedRef.current || isGameTimerPaused()) return;
       setTimeLeft(prev => {
         if (prev <= 1) {
@@ -772,10 +1058,15 @@ export default function SoloGame() {
             timerRef.current = null;
           }
           // Schedule handleStop outside the state-setter (safe async trigger)
-          stopTimeoutRef.current = setTimeout(() => {
+          const finishWhenUnpaused = () => {
+            if (gameTimerPausedRef.current || isGameTimerPaused()) {
+              stopTimeoutRef.current = setTimeout(finishWhenUnpaused, 100);
+              return;
+            }
             stopTimeoutRef.current = null;
             void handleStop();
-          }, 0);
+          };
+          stopTimeoutRef.current = setTimeout(finishWhenUnpaused, 0);
           return 0;
         }
         return prev - 1;
@@ -849,6 +1140,7 @@ export default function SoloGame() {
   }, []);
 
   const handleStop = async () => {
+    closeInGameHelp();
     // Guard: never run more than once per round
     if (stoppedRef.current) return;
     stoppedRef.current = true;
@@ -984,10 +1276,33 @@ export default function SoloGame() {
     // downstream calculation (scoring, sabotage, steal, oracle, bluff) uses
     // the same, weakened AI — no risk of UI showing a strong AI while
     // score appears small.
-    if (tutorialActive && apiData) {
+    let ftueStillActive = tutorialActive;
+    try {
+      if (localStorage.getItem("stop_ftue_done") === "1") ftueStillActive = false;
+    } catch {
+      // Keep the in-memory state if browser storage is unavailable.
+    }
+    ftueStillActiveForResultsRef.current = ftueStillActive;
+    tutorialAiOriginalsRef.current = null;
+    if (ftueStillActive && apiData) {
       const data = apiData as {
         results?: Record<string, { ai?: { response?: string; score?: number } }>;
         aiTotalScore?: number;
+      };
+      // Preserve the original validation payload in case a skip arrives
+      // from another tab before the RESULTS effect consumes this round.
+      const originalAiResults: Record<string, { response: string; score: number }> = {};
+      Object.entries(data.results ?? {}).forEach(([cat, value]) => {
+        if (value.ai) {
+          originalAiResults[cat] = {
+            response: value.ai.response ?? "",
+            score: value.ai.score ?? 0,
+          };
+        }
+      });
+      tutorialAiOriginalsRef.current = {
+        results: originalAiResults,
+        aiTotalScore: data.aiTotalScore ?? 0,
       };
       let removed = 0;
       Object.keys(data.results ?? {}).forEach((cat) => {
@@ -1074,6 +1389,28 @@ export default function SoloGame() {
     if (gameState === "RESULTS" && results) {
       // Guard: only apply round scores once per round, never on re-renders
       if (resultsAppliedRef.current) return;
+
+      // A cross-tab skip may arrive after the handicap was applied but
+      // before this effect consumes the results. Restore the raw AI scores.
+      let tutorialWasSkipped = false;
+      try {
+        tutorialWasSkipped = localStorage.getItem("stop_ftue_done") === "1";
+      } catch {
+        // Keep the in-memory state when browser storage is unavailable.
+      }
+      if (tutorialWasSkipped && tutorialAiOriginalsRef.current) {
+        const original = tutorialAiOriginalsRef.current;
+        for (const [cat, ai] of Object.entries(original.results)) {
+          const target = results.results?.[cat]?.ai;
+          if (target) {
+            target.response = ai.response;
+            target.score = ai.score;
+          }
+        }
+        results.aiTotalScore = original.aiTotalScore;
+        ftueStillActiveForResultsRef.current = false;
+      }
+      tutorialAiOriginalsRef.current = null;
       resultsAppliedRef.current = true;
 
       // Void word scores for categories where the player was caught bluffing
@@ -1142,7 +1479,16 @@ export default function SoloGame() {
       // last round so the win condition is decided by the actual final
       // score, not a per-round adjustment.
       let ftueGuaranteedBonus = 0;
-      if (isFirstEverGame && round >= maxRounds) {
+      // Re-read durable completion at the exact point the bonus is applied.
+      // A skip from another tab can land after handleStop's earlier check.
+      let ftueActiveForBonus = ftueStillActiveForResultsRef.current;
+      try {
+        if (localStorage.getItem("stop_ftue_done") === "1") ftueActiveForBonus = false;
+      } catch {
+        // Keep the in-memory snapshot when browser storage is unavailable.
+      }
+      ftueStillActiveForResultsRef.current = ftueActiveForBonus;
+      if (ftueActiveForBonus && isFirstEverGame && round >= maxRounds) {
         const projectedAi = aiTotalScore + as_;
         if (finalPlayerScore <= projectedAi) {
           ftueGuaranteedBonus = projectedAi - finalPlayerScore + 1;
@@ -2311,19 +2657,24 @@ export default function SoloGame() {
                 );
               })()}
 
+              <div className="mb-3 flex justify-end">
+                <button type="button" onClick={openInGameHelp} className="rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1 text-xs font-bold text-cyan-200 hover:bg-cyan-400/20">
+                  {lang === "en" ? "How to play?" : lang === "pt" ? "Como jogar?" : lang === "fr" ? "Comment jouer ?" : "¿Cómo se juega?"}
+                </button>
+              </div>
               <div className="grid grid-cols-2 gap-2 mb-3">
                 {!rewardedUsed && isPremium && (
                   <button
-                    onClick={() => { setTimeLeft(prev => prev + 20); setRewardedUsed(true); }}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-400/50 bg-yellow-400/15 text-yellow-300 text-xs font-bold hover:bg-yellow-400/25 transition-all"
+                    onClick={() => { closeInGameHelp(); setTimeLeft(prev => prev + 20); setRewardedUsed(true); }}
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-400/50 bg-yellow-400/15 text-yellow-300 text-xs font-bold hover:bg-yellow-400/25 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     ⭐ +20s
                   </button>
                 )}
                 {!rewardedUsed && !isPremium && !REWARDED_ADS_DISABLED && (
                   <button
-                    onClick={() => setRewardedAdType("extraTime")}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 text-xs font-bold hover:bg-yellow-500/20 transition-all"
+                    onClick={() => { closeInGameHelp(); setRewardedAdType("extraTime"); }}
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-yellow-500/30 bg-yellow-500/10 text-yellow-300 text-xs font-bold hover:bg-yellow-500/20 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "time" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     <Tv2 className="w-3.5 h-3.5" /> +30s
                   </button>
@@ -2345,9 +2696,10 @@ export default function SoloGame() {
                         return;
                       }
                       pendingHintRef.current = { category: empty, word };
+                      closeInGameHelp();
                       setRewardedAdType("hint");
                     }}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-bold hover:bg-cyan-500/20 transition-all"
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300 text-xs font-bold hover:bg-cyan-500/20 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     💡 {lang === "en" ? "Hint" : lang === "pt" ? "Dica" : lang === "fr" ? "Indice" : "Pista"}
                   </button>
@@ -2370,13 +2722,23 @@ export default function SoloGame() {
                         return;
                       }
                       setHintUsed(true);
+                      closeInGameHelp();
                     }}
-                    className="flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-400/50 bg-cyan-400/15 text-cyan-300 text-xs font-bold hover:bg-cyan-400/25 transition-all"
+                    className={"flex items-center justify-center gap-2 py-2 px-3 rounded-xl border border-cyan-400/50 bg-cyan-400/15 text-cyan-300 text-xs font-bold hover:bg-cyan-400/25 transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "hint" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                   >
                     ⭐ 💡 {lang === "en" ? "Hint" : lang === "pt" ? "Dica" : lang === "fr" ? "Indice" : "Pista"}
                   </button>
                 )}
               </div>
+
+              <InGameHelpGuide
+                open={showInGameHelp}
+                step={tutorialHelpStep}
+                steps={activeHelpSteps}
+                lang={lang}
+                onNext={advanceInGameHelp}
+                onSkip={closeInGameHelp}
+              />
 
               {hintReveal && (
                 <motion.div
@@ -2408,7 +2770,7 @@ export default function SoloGame() {
                   return (
                     <div
                       key={category}
-                      className="relative bg-card p-3 rounded-xl border transition-all"
+                      className={"relative bg-card p-3 rounded-xl border transition-all " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "answers" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                       style={{
                         borderColor: isBluffed ? "#a855f7" : isHidden ? "rgba(59,130,246,0.5)" : isSabotaged ? "#ef4444" : canSabotage ? "#ef444466" : "rgba(255,255,255,0.05)",
                         background: isBluffed ? "rgba(168,85,247,0.08)" : isHidden ? "rgba(59,130,246,0.06)" : undefined,
@@ -2527,7 +2889,7 @@ export default function SoloGame() {
                   <Button
                     variant="destructive"
                     size="xl"
-                    className="w-full py-6 rounded-full text-3xl shadow-2xl shadow-red-900/50 border-4 border-white/20"
+                    className={"w-full py-6 rounded-full text-3xl shadow-2xl shadow-red-900/50 border-4 border-white/20 " + (showInGameHelp && activeHelpSteps[tutorialHelpStep]?.target === "stop" ? "ring-4 ring-cyan-300 ring-offset-2 ring-offset-slate-950" : "")}
                     onClick={handleStop}
                   >
                     {t.game.stop}
