@@ -376,7 +376,9 @@ router.post("/game-start", presenceLimiter, async (req, res) => {
   try {
     await ensureAnalyticsReady();
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const sessionId = clientAnalyticsSessionId(body) ?? serverSessionId(req, res);
+    // Use the server-owned cookie for both starts and authoritative completions.
+    // A client-provided sessionId can differ from the cookie used by /ranking/scores.
+    const sessionId = serverSessionId(req, res);
     const playerId = readPlayerIdPreferHeader(req);
     const language = typeof body.language === "string" ? body.language.slice(0, 16) : null;
     const mode = typeof body.mode === "string" ? body.mode.slice(0, 32) : null;
@@ -385,10 +387,26 @@ router.post("/game-start", presenceLimiter, async (req, res) => {
     const eventId = typeof body.eventId === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(body.eventId)
       ? body.eventId
       : null;
-    if (eventId) {
-      // Serialize retries for this logical start and persist at most one event.
-      await db.transaction(async (tx) => {
+    await db.transaction(async (tx) => {
+      if (eventId) {
+        // Serialize retries for this logical start and persist at most one event.
         await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${eventId}, 0))`);
+      }
+      // Keep the session-to-player mapping aligned with the session ID persisted
+      // on both game_start and the server-confirmed game_complete event.
+      await tx.execute(sql`
+        INSERT INTO public.analytics_sessions
+          (session_id, player_id, platform, app_version, language, last_seen, started_at)
+        VALUES
+          (${sessionId}, ${playerId}, ${platform}, ${appVersion}, ${language}, NOW(), NOW())
+        ON CONFLICT (session_id) DO UPDATE SET
+          player_id = COALESCE(EXCLUDED.player_id, analytics_sessions.player_id),
+          platform = EXCLUDED.platform,
+          app_version = COALESCE(EXCLUDED.app_version, analytics_sessions.app_version),
+          language = COALESCE(EXCLUDED.language, analytics_sessions.language),
+          last_seen = NOW()
+      `);
+      if (eventId) {
         await tx.execute(sql`
           INSERT INTO public.analytics_events
             (event_name, player_id, session_id, platform, app_version, language, mode, metadata_json, trusted)
@@ -400,15 +418,15 @@ router.post("/game-start", presenceLimiter, async (req, res) => {
               AND metadata_json::jsonb->>'eventId' = ${eventId}
           )
         `);
-      });
-    } else {
-      await db.execute(sql`
-        INSERT INTO public.analytics_events
-          (event_name, player_id, session_id, platform, app_version, language, mode, metadata_json, trusted)
-        VALUES
-          ('game_start', ${playerId}, ${sessionId}, ${platform}, ${appVersion}, ${language}, ${mode}, '{"source":"client_game_start"}', TRUE)
-      `);
-    }
+      } else {
+        await tx.execute(sql`
+          INSERT INTO public.analytics_events
+            (event_name, player_id, session_id, platform, app_version, language, mode, metadata_json, trusted)
+          VALUES
+            ('game_start', ${playerId}, ${sessionId}, ${platform}, ${appVersion}, ${language}, ${mode}, '{"source":"client_game_start"}', TRUE)
+        `);
+      }
+    });
     return res.json({ ok: true });
   } catch (err) {
     console.error("[analytics] trusted game-start failed; details withheld.");
